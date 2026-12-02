@@ -220,11 +220,13 @@ export function Console() {
           <div className="tile tile-serving">
             <div className="tile-label">Now serving</div>
             <div className="tile-number" key={`s-${serving ?? 'none'}`}>{serving ?? '-'}</div>
+            {serving && q?.serving_is_returning && <span className="badge badge-returning">Returning</span>}
             <p className="muted">{serving ? (q?.serving_department_name && q.serving_department_id !== deptId ? `From ${q.serving_department_name}` : 'In consultation') : 'Nobody is being served'}</p>
           </div>
           <div className="tile">
             <div className="tile-label">Next up</div>
             <div className="tile-number" key={`n-${q?.next_up?.queue_number ?? 'none'}`}>{q?.next_up?.queue_number ?? '-'}</div>
+            {q?.next_up?.is_returning && <span className="badge badge-returning">Returning</span>}
             <p className="muted">
               {q?.next_up
                 ? `${q.next_up.category}${q.next_up.source === 'pool' ? `, from ${q.next_up.department_name}` : q.next_up.source === 'dental' ? ', dental lane' : ''}`

@@ -18,7 +18,7 @@ interface Dept {
   server: string | null;
   is_sectioned: boolean;
   serving: Serving[];
-  waiting: { id: number; queue_number: string; category: string }[];
+  waiting: { id: number; queue_number: string; category: string; is_returning?: boolean }[];
   waiting_total: number;
 }
 
@@ -181,18 +181,18 @@ export function Live() {
 
   const cards = useMemo(() => {
     const now = Date.now();
-    const out: { key: string; dept: string; label: string; number: string; staff: string; flashing: boolean }[] = [];
+    const out: { key: string; dept: string; label: string; number: string; staff: string; returning: boolean; flashing: boolean }[] = [];
     // Only what is selected now, even while an older saved board is on screen.
     for (const dept of data.filter((d) => selected.includes(d.id))) {
       if (dept.is_sectioned) {
         for (const s of dept.serving) {
           const key = `${dept.id}:${s.section}`;
-          out.push({ key, dept: dept.name, label: s.section ?? dept.name, number: s.queue_number, staff: s.staff ?? '', flashing: (flash[key] ?? 0) > now });
+          out.push({ key, dept: dept.name, label: s.section ?? dept.name, number: s.queue_number, staff: s.staff ?? '', returning: !!s.is_returning, flashing: (flash[key] ?? 0) > now });
         }
       } else {
         const s = dept.serving[0];
         const key = `d${dept.id}`;
-        out.push({ key, dept: dept.name, label: dept.name, number: s?.queue_number ?? '-', staff: dept.server ?? '', flashing: (flash[key] ?? 0) > now });
+        out.push({ key, dept: dept.name, label: dept.name, number: s?.queue_number ?? '-', staff: dept.server ?? '', returning: !!s?.is_returning, flashing: (flash[key] ?? 0) > now });
       }
     }
     return out;
@@ -258,6 +258,7 @@ export function Live() {
               <div key={card.key} className={`wall-card${idle ? '' : ' live'}${card.flashing && !idle ? ' flash' : ''}`}>
                 <div className="dept">{card.label}</div>
                 <div key={idle ? 'idle' : card.number} className={`num${idle ? ' idle' : ''}`}>{idle ? '-' : card.number}</div>
+                {card.returning && !idle && <div className="wall-returning">Returning patient</div>}
                 <div className="staff">{card.staff}</div>
               </div>
             );
@@ -280,7 +281,10 @@ export function Live() {
             </div>
             <div className="rail-nums">
               {dept.waiting.map((w) => (
-                <span key={w.id} className={`rail-num ${w.category}`}>{w.queue_number}</span>
+                <span key={w.id} className={`rail-num ${w.category}`}>
+                  {w.queue_number}
+                  {w.is_returning && <small className="rail-returning">Returning</small>}
+                </span>
               ))}
             </div>
           </div>

@@ -162,6 +162,7 @@ async function resolveNextUp(departmentId: number, lane: { category?: 'regular' 
     source,
     department_id: row.department_id,
     department_name: await departmentName(row.department_id),
+    is_returning: (await returningIds([row._id])).has(row._id),
   });
 
   const own = await queue().findOne({ department_id: departmentId, status: 'waiting', ...lane, ...todaysQueue() }, { sort: SERVE_ORDER });
@@ -281,6 +282,7 @@ queueRouter.get('/queue', async (req, res) => {
     serving_row_id: current?.id ?? null,
     serving_department_id: current?.department_id ?? null,
     serving_department_name: current?.department_name || null,
+    serving_is_returning: current ? (await returningIds([current.id])).has(current.id) : false,
     dental_department_id: dental?._id ?? null,
     next_up: await resolveNextUp(departmentId, lane),
     active_window: window?.section_name ?? null,

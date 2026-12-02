@@ -467,7 +467,12 @@ describe('transfers and returning patients', () => {
     expect(await row(id)).toMatchObject({ department_id: 5, status: 'waiting', category: 'priority' });
     const listed = (await lab.get('/api/queue?department_id=5')).body.queues[0];
     expect(listed.is_returning).toBe(true);
+    expect((await lab.get('/api/queue?department_id=5')).body.next_up.is_returning).toBe(true);
+    const wall = (await lab.get('/api/live-serving?ids=5')).body;
+    expect(wall[0].waiting[0]).toMatchObject({ queue_number: 'R-004', is_returning: true });
     expect((await lab.post('/api/prioritize', { code: 'AB12' })).body.message).toBe('That ticket is already waiting in this department');
+    await lab.post('/api/serve-next', { department_id: 5 });
+    expect((await lab.get('/api/queue?department_id=5')).body.serving_is_returning).toBe(true);
   });
 
   it('keeps counting a lab patient as finished there after they return and move on', async () => {

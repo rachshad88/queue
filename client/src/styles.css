@@ -1548,6 +1548,9 @@ body { background-color: #f2f8ff; }
 .rail-num { border-radius: 3px; background: #fff; color: var(--r-ink); box-shadow: 0 0 0 2px var(--r-ink); font-family: var(--px); font-weight: 400; font-size: 0.62rem; padding: 0.35rem 0.45rem; }
 .rail-num.priority { background: var(--r-sun); }
 .rail-num.emergency { background: var(--r-red); color: #fff; }
+.rail-returning { display: block; margin-top: 0.2em; font-size: 0.75em; color: #075985; }
+.rail-num.emergency .rail-returning { color: #fff; }
+.wall-returning { display: inline-block; padding: 0.2em 0.6em; border-radius: 3px; background: #e6f1fd; color: #1d5fa8; font-family: var(--px); font-size: min(3cqi, 5.5cqb); line-height: 1.5; box-shadow: 0 0 0 2px var(--r-ink); }
 .wall .btn { background: var(--r-sun); color: var(--r-ink); }
 .wall .btn:hover:not(:disabled) { background: #ffe37a; }
 .wall .icon-btn { color: #fff; }
