@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import { useSession } from '../auth';
 import { BASE } from '../base';
 import { Icon } from '../components/ui';
-import { Walker } from './LoginJourney';
 
 /*
  * Staff user manual. Each section is a small animated scene (a mock screen with a
@@ -78,7 +77,7 @@ const SECTIONS: Section[] = [
   {
     id: 'start',
     title: 'Signing in',
-    lede: 'Type your username and password, then press start.',
+    lede: 'Type your username and password, then press Sign in.',
     body: (
       <>
         <Scene caption={<>First password is <code>12345</code>. Change it when asked, or press <B>Later</B>.</>}>
@@ -88,7 +87,7 @@ const SECTIONS: Section[] = [
             <span className="mk-input"><span className="mk-type">nurse1</span><i className="mk-caret" /></span>
             <span className="mk-label">Password</span>
             <span className="mk-input"><span className="mk-type mk-type-2">•••••</span></span>
-            <span className="mk-btn mk-primary mk-press">▶ Press start</span>
+            <span className="mk-btn mk-primary mk-press">Sign in</span>
             <span className="mk-pop mk-swap-in">✓ Welcome!</span>
           </div>
           <Cursor from={['88%', '96%']} to={['52%', '78%']} />
@@ -259,7 +258,6 @@ const SECTIONS: Section[] = [
             <div className="mk-clinic mk-clinic-busy"><b>Clinic 2</b><span>3 waiting</span><div className="mk-slot"><Ticket n="R-011" kind="regular" /><Ticket n="R-010" kind="regular" /></div></div>
           </div>
           <span className="mk-hop"><Ticket n="P-007" kind="priority" /></span>
-          <span className="mk-help-walker"><Walker holding /></span>
         </Scene>
         <div className="man-cards">
           <Card icon={<Icon name="account" size={26} />} title="Confirm with your password" />
@@ -429,17 +427,17 @@ function useScrollPercent(): number {
   return percent;
 }
 
-/** The arcade-style meter in the navbar: knowledge fills up as the manual is read. */
+/** The reading meter in the navbar: fills up as the manual is read. */
 function KnowledgeBar() {
   const percent = useScrollPercent();
   const max = percent >= 100;
   return (
-    <div className={`man-xp${max ? ' max' : ''}`} role="progressbar" aria-label="Knowledge" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
-      <span className="man-xp-label">Knowledge</span>
+    <div className={`man-xp${max ? ' max' : ''}`} role="progressbar" aria-label="Reading progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
+      <span className="man-xp-label">Read so far</span>
       <span className="man-xp-track">
         <span className="man-xp-fill" style={{ width: `${percent}%` }} />
       </span>
-      <span className="man-xp-value">{max ? 'MAX' : percent}</span>
+      <span className="man-xp-value">{max ? 'Done' : `${percent}%`}</span>
     </div>
   );
 }
@@ -477,37 +475,34 @@ export function Manual() {
   }, []);
 
   return (
-    <div className="arcade manual">
-      <header className="arcade-nav">
-        <Link to="/login" className="arcade-brand" style={{ textDecoration: 'none' }}>
+    <div className="site manual">
+      <header className="site-nav">
+        <Link to="/login" className="site-brand">
           <img src={`${BASE}/img/logo.jpg`} alt="" />
-          <span>RHU<em>QUEUE</em></span>
+          <span>RHU Queue</span>
         </Link>
         <KnowledgeBar />
-        <div className="arcade-nav-actions">
-          <button type="button" className="arcade-btn arcade-btn-ghost man-print" onClick={() => window.print()}>Print</button>
-          <Link className="arcade-btn" to={user ? '/' : '/login'}>{user ? 'Back to console' : 'Sign in'}</Link>
+        <div className="site-actions">
+          <button type="button" className="site-btn site-btn-ghost man-print" onClick={() => window.print()}>Print</button>
+          <Link className="site-btn" to={user ? '/' : '/login'}>{user ? 'Back to console' : 'Sign in'}</Link>
         </div>
       </header>
 
       <section className="man-hero">
-        <div className="arcade-wrap">
-          <p className="arcade-eyebrow">Player's guide</p>
-          <h1>Staff user manual</h1>
+        <div className="site-wrap">
+          <h1 className="poster">Staff user manual</h1>
+          <p className="man-hero-lede">Everything you do at the window, one screen at a time.</p>
           <div className="man-quick" aria-label="Quick start">
             <div className="man-quick-step"><span className="man-num-dot">1</span><Icon name="account" size={30} /><b>Sign in</b></div>
-            <span className="man-quick-arrow">▶</span>
+            <span className="man-quick-arrow" aria-hidden="true" />
             <div className="man-quick-step"><span className="man-num-dot">2</span><Icon name="play" size={30} /><b>Serve next</b></div>
-            <span className="man-quick-arrow">▶</span>
+            <span className="man-quick-arrow" aria-hidden="true" />
             <div className="man-quick-step"><span className="man-num-dot">3</span><Icon name="check" size={30} /><b>Finish or transfer</b></div>
           </div>
         </div>
-        <div className="man-hero-road" aria-hidden="true">
-          <span className="man-hero-walker"><Walker holding /></span>
-        </div>
       </section>
 
-      <div className="arcade-wrap man-layout">
+      <div className="site-wrap man-layout">
         <nav className="man-toc" aria-label="Manual sections">
           <p>Contents</p>
           <ol>
@@ -538,9 +533,9 @@ export function Manual() {
         </main>
       </div>
 
-      <footer className="arcade-footer">
-        <div className="arcade-wrap arcade-footer-inner">
-          <div className="arcade-footer-links">
+      <footer className="site-footer">
+        <div className="site-wrap site-footer-inner">
+          <div className="site-footer-links">
             <Link to="/login">Home</Link>
             <a href={`${BASE}/live`}>Live monitor</a>
           </div>
