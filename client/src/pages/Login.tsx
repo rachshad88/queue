@@ -195,7 +195,7 @@ export function Login() {
 
       <section className="hero sky" id="top" data-scene="exit">
         <div className="site-wrap hero-inner">
-          <div className="hero-copy">
+          <div className="hero-head">
             <p className="on-air" aria-hidden="true">
               <span className="on-air-dot" />
               On air <b>{clock.time}</b> <span>{clock.date}</span>
@@ -204,41 +204,45 @@ export function Login() {
               <span className="poster"><Letters text="RHU Queueing" /></span>
               <span className="poster poster-white hero-subtitle">Management System v2</span>
             </h1>
-            <p className="hero-lede">
-              Tickets from the kiosk, fair lanes at every window, and a live wall that tells patients exactly where to go.
-            </p>
-            <div className="hero-actions">
-              <button type="button" className="site-btn site-btn-big" onClick={() => scrollToId('how')}>How it works</button>
-              <a className="site-btn site-btn-ghost site-btn-big" href={`${BASE}/live`}>Live monitor</a>
-              <Link className="site-btn site-btn-ghost site-btn-big" to="/manual">Staff manual</Link>
-            </div>
           </div>
 
-          <div className="tv" id="sign-in">
-            <form className="crt tv-screen" onSubmit={submit}>
-              <div className="signin-head">
-                <img src={`${BASE}/img/logo.jpg`} alt="" />
-                <div>
-                  <h2>Staff sign in</h2>
-                  <p>For Rural Health Unit staff</p>
-                </div>
+          <div className="hero-deck">
+            <div className="hero-copy">
+              <p className="hero-lede">
+                Tickets from the kiosk, fair lanes at every window, and a live wall that tells patients exactly where to go.
+              </p>
+              <div className="hero-actions">
+                <button type="button" className="site-btn site-btn-big" onClick={() => scrollToId('how')}>How it works</button>
+                <a className="site-btn site-btn-ghost site-btn-big" href={`${BASE}/live`}>Live monitor</a>
+                <Link className="site-btn site-btn-ghost site-btn-big" to="/manual">Staff manual</Link>
+              </div>
+            </div>
+
+            <form className="signin" id="sign-in" onSubmit={submit}>
+              <div className="signin-top">
+                <h2>Staff sign in</h2>
+                <p>For Rural Health Unit staff</p>
               </div>
               {reason && <p className="site-alert">{reason}</p>}
               {error && <p className="site-alert site-alert-error" role="alert">{error}</p>}
-              <label className="site-field">
-                <span>Username</span>
-                <input ref={usernameRef} value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoFocus required />
-              </label>
-              <label className="site-field">
-                <span>Password</span>
-                <input type={show ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
-              </label>
-              <label className="site-check">
-                <input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} /> Show password
-              </label>
-              <button className="site-btn site-btn-big signin-submit" disabled={busy}>
-                {busy ? 'Signing in…' : 'Sign in'}
-              </button>
+              <div className="signin-fields">
+                <label className="site-field">
+                  <span>Username</span>
+                  <input ref={usernameRef} value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoFocus required />
+                </label>
+                <label className="site-field">
+                  <span>Password</span>
+                  <input type={show ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
+                </label>
+              </div>
+              <div className="signin-foot">
+                <label className="site-check">
+                  <input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} /> Show password
+                </label>
+                <button className="site-btn site-btn-big signin-submit" disabled={busy}>
+                  {busy ? 'Signing in…' : 'Sign in'}
+                </button>
+              </div>
               <Link className="signin-request" to="/request-account">New staff? Request an account</Link>
             </form>
           </div>
