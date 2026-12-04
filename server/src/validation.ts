@@ -1,4 +1,5 @@
 import { departments } from './db';
+import { isInactive } from './util';
 
 /** Field limits, shared with the client forms through the /users and /department-management payloads. */
 export const LIMITS = {
@@ -80,14 +81,22 @@ export function profileInput(body: Record<string, unknown> | undefined): Result<
   return { ok: true, value: value as ProfileInput };
 }
 
-/** Empty means "no department"; anything else must be the id of an existing department. */
-export async function departmentField(value: unknown): Promise<Result<number | null>> {
+/**
+ * A department picked in a user form: blank for none, else an existing, active
+ * one. `keep` is the user's current department, which they may stay in even if
+ * it has since been deactivated.
+ */
+export async function departmentField(value: unknown, keep: number | null = null): Promise<Result<number | null>> {
   if (value === undefined || value === null || value === '' || value === 0 || value === '0') {
     return { ok: true, value: null };
   }
   const id = typeof value === 'number' ? value : typeof value === 'string' && /^\d+$/.test(value.trim()) ? Number(value) : NaN;
-  if (!Number.isSafeInteger(id) || id < 1 || (await departments().countDocuments({ _id: id }, { limit: 1 })) === 0) {
+  const dept = Number.isSafeInteger(id) && id >= 1 ? await departments().findOne({ _id: id }, { projection: { status: 1 } }) : null;
+  if (!dept) {
     return fail('Pick a department from the list.');
+  }
+  if (isInactive(dept.status) && id !== keep) {
+    return fail('That department is inactive. Pick an active one.');
   }
   return { ok: true, value: id };
 }

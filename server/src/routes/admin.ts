@@ -9,7 +9,7 @@ import { bumpQueueGeneration, invalidate, LIVE_CONFIG_KEY } from '../sharedCache
 import { revokeOtherSessions, revokeSessions } from '../services/singleLogin';
 import { releaseSectionsForUser } from '../services/stations';
 import { minutesAgo } from '../time';
-import { clientIp, contains, escapeRegex, num, paginate, sortDepartments, str, trimmed } from '../util';
+import { clientIp, contains, escapeRegex, isInactive, num, paginate, sortDepartments, str, trimmed } from '../util';
 import { departmentField, LIMITS, passwordProblem, profileInput, textField, type ProfileInput } from '../validation';
 
 export const adminRouter = Router();
@@ -113,7 +113,7 @@ adminRouter.get('/users', async (req, res) => {
 
   const paging = paginate(await users().countDocuments(filter), num(req.query.page) || 1, PAGE_SIZE);
   const rows = await users().find(filter).sort({ username_lower: 1 }).skip(paging.offset).limit(PAGE_SIZE).toArray();
-  const allDepartments = await departments().find().sort({ name: 1 }).toArray();
+  const allDepartments = sortDepartments(await departments().find().toArray());
   const deptNames = new Map(allDepartments.map((d) => [d._id, d.name]));
 
   // Recent audit entries per listed user: five each in the admin list, more on a staffer's own record.
@@ -131,7 +131,8 @@ adminRouter.get('/users', async (req, res) => {
     user_id: userId,
     roles: rolesFor(!!req.session.is_superadmin),
     online_window_minutes: config.onlineWindowMin,
-    departments: allDepartments.map((d) => ({ id: d._id, name: d.name })),
+    // Inactive ones stay listed for the filter and for users still in one; forms offer only active ones.
+    departments: allDepartments.map((d) => ({ id: d._id, name: d.name, active: !isInactive(d.status) })),
     users: rows.map((u) => publicUser(u, deptNames, onlineSince)),
     activity_by_user: activity,
     paging,
@@ -226,9 +227,11 @@ adminRouter.put('/users/:id', async (req, res) => {
     return;
   }
 
+  const before = await users().findOne({ _id: id });
+  const isSelf = id === req.session.user_id;
   const set: Partial<UserDoc> = { ...profile.value, username_lower: username.toLowerCase() };
   if (isAdmin) {
-    const department = await departmentField(req.body?.department);
+    const department = await departmentField(req.body?.department, before?.department_id ?? null);
     if (!department.ok) {
       res.json({ success: false, error: 'invalid', message: department.message });
       return;
@@ -236,6 +239,17 @@ adminRouter.put('/users/:id', async (req, res) => {
     set.usertype = role;
     set.department_id = department.value;
     set.status = str(req.body?.status) === 'inactive' ? 'inactive' : 'active';
+    if (before && (set.usertype !== before.usertype || set.status !== before.status)) {
+      // The same rules as the Deactivate and Delete buttons.
+      if (isSelf) {
+        res.json({ success: false, error: 'self', message: 'You cannot change your own role or status. Ask another admin.' });
+        return;
+      }
+      if (await isProtectedAdmin(before)) {
+        res.json({ success: false, error: 'lastadmin', message: USER_OP_ERRORS.lastadmin });
+        return;
+      }
+    }
   }
   // Passwords are never trimmed: leading and trailing spaces are significant.
   if (req.body?.password !== undefined && req.body?.password !== null && typeof req.body.password !== 'string') {
@@ -251,7 +265,6 @@ adminRouter.put('/users/:id', async (req, res) => {
     }
     set.password = await hash(newPassword);
   }
-  const before = await users().findOne({ _id: id }, { projection: { usertype: 1, department_id: 1, status: 1 } });
   try {
     const result = await users().updateOne({ _id: id }, { $set: set });
     if (result.matchedCount !== 1) {
@@ -269,13 +282,22 @@ adminRouter.put('/users/:id', async (req, res) => {
     ((set.usertype !== undefined && set.usertype !== before.usertype) ||
       (set.department_id !== undefined && set.department_id !== before.department_id) ||
       (set.status !== undefined && set.status !== before.status));
-  const isSelf = id === req.session.user_id;
   const passwordChanged = set.password !== undefined;
   // A new password must lock out every session opened with the old one.
-  const signedOut = accessChanged || (passwordChanged && !isSelf);
+  const signedOut = !isSelf && (accessChanged || passwordChanged);
   if (signedOut) {
     await signOutEverywhere(id, clientIp(req));
-  } else if (passwordChanged && isSelf) {
+  } else if (isSelf && (accessChanged || passwordChanged)) {
+    // An admin moving themselves keeps this session, now in the new department;
+    // any other device and any window they held are let go.
+    if (accessChanged && set.department_id !== undefined) {
+      const dept = set.department_id != null ? await departments().findOne({ _id: set.department_id }) : null;
+      req.session.department_id = set.department_id ?? 0;
+      req.session.department = dept?.name ?? '';
+      await releaseSectionsForUser(id, clientIp(req));
+      queueUpdated(config.admissionDeptId);
+      queueUpdated(config.waitingDeptId);
+    }
     await revokeOtherSessions(req.session, id);
     void recheckSessions(id);
   }
@@ -324,6 +346,14 @@ const USER_OP_ERRORS: Record<string, string> = {
   inuse: 'That user has queue history and cannot be deleted. Deactivate them instead.',
 };
 
+/** Why a bulk action passed over a user, in a few words. */
+const BULK_SKIP_REASONS: Record<string, string> = {
+  db: 'not found',
+  self: 'your own account',
+  lastadmin: 'the last active admin',
+  inuse: 'has queue history',
+};
+
 adminRouter.post('/users/bulk', requireAdmin, async (req, res) => {
   const op = str(req.body?.op) as UserOp;
   if (!['activate', 'deactivate', 'delete'].includes(op)) {
@@ -333,15 +363,18 @@ adminRouter.post('/users/bulk', requireAdmin, async (req, res) => {
   const raw: unknown[] = Array.isArray(req.body?.ids) ? req.body.ids : [req.body?.ids];
   const ids = [...new Set(raw.map(num).filter((v) => v > 0))].slice(0, 200);
   let applied = 0;
-  let skipped = 0;
+  const reasons: string[] = [];
   for (const id of ids) {
-    if ((await applyUserOp(op, id, req.session.user_id ?? 0, !!req.session.is_superadmin, clientIp(req))) === null) {
+    const error = await applyUserOp(op, id, req.session.user_id ?? 0, !!req.session.is_superadmin, clientIp(req));
+    if (error === null) {
       applied++;
     } else {
-      skipped++;
+      reasons.push(BULK_SKIP_REASONS[error] ?? error);
     }
   }
-  res.json({ success: true, applied, skipped, message: `${applied} updated, ${skipped} skipped.` });
+  const done = { activate: 'activated', deactivate: 'deactivated', delete: 'deleted' }[op];
+  const why = reasons.length ? ` (${[...new Set(reasons)].join('; ')})` : '';
+  res.json({ success: true, applied, skipped: reasons.length, message: `${applied} ${done}, ${reasons.length} skipped${why}.` });
 });
 
 adminRouter.post('/users/:id/:op', requireAdmin, async (req, res) => {

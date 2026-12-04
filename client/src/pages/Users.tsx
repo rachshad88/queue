@@ -6,6 +6,7 @@ import { PasswordForm, ProfileForm } from './Account';
 import { Modal, Pagination, useApi, useToast } from '../components/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { formatDateTime } from '../format';
+import { useSession } from '../auth';
 
 const DEFAULT_FILTERS = { q: '', department: '', online: '', page: 1 };
 /** What the page asks for when first opened (prefetched after sign-in). */
@@ -26,6 +27,8 @@ interface User {
   online: boolean;
 }
 
+type Department = { id: number; name: string; active: boolean };
+
 const BLANK = { username: '', usertype: 'staff', firstname: '', middlename: '', lastname: '', position: '', department: '', status: 'active', password: '' };
 
 export function Users() {
@@ -36,9 +39,19 @@ export function Users() {
   const [selected, setSelected] = useState<number[]>([]);
   const [activityFor, setActivityFor] = useState<User | null>(null);
   const { data, reload, loading } = useApi(`/users${query(filters)}`);
+  const { refresh } = useSession();
 
   const isAdmin = !!data?.is_admin;
   const users: User[] = data?.users ?? [];
+  const allDepartments: Department[] = data?.departments ?? [];
+  const activeDepartments = allDepartments.filter((d) => d.active);
+  const isMe = (id: number | null): boolean => id !== null && id === data?.user_id;
+  /** Active departments, plus the one the user being edited is still in if it was deactivated since. */
+  const formDepartments = (editingId: number | null): Department[] => {
+    const current = users.find((u) => u.user_id === editingId)?.department_id;
+    const stuck = allDepartments.find((d) => d.id === current && !d.active);
+    return stuck ? [...activeDepartments, stuck] : activeDepartments;
+  };
 
   const report = (result: Record<string, any>): void => {
     toast(result.message ?? (result.success ? 'Saved.' : 'That did not work.'), result.success ? 'success' : 'error');
@@ -64,6 +77,10 @@ export function Users() {
     const result = editing.id === null ? await api('/users', { body: editing.form }) : await api(`/users/${editing.id}`, { method: 'PUT', body: editing.form });
     report(result);
     if (result.success) {
+      // Editing yourself can move you to another department: pick that up now.
+      if (isMe(editing.id)) {
+        void refresh();
+      }
       setEditing(null);
     }
   };
@@ -89,7 +106,7 @@ export function Users() {
               <span>Department</span>
               <select value={filters.department} onChange={(e) => setFilters((f) => ({ ...f, department: e.target.value, page: 1 }))}>
                 <option value="">All departments</option>
-                {(data?.departments ?? []).map((d: { id: number; name: string }) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                {allDepartments.map((d) => <option key={d.id} value={d.id}>{d.name}{d.active ? '' : ' (inactive)'}</option>)}
               </select>
             </label>
             <label className="field">
@@ -110,7 +127,7 @@ export function Users() {
             )}
           </form>
         )}
-        {isAdmin && <AccountRequests departments={data?.departments ?? []} roles={data?.roles ?? []} onDone={reload} />}
+        {isAdmin && <AccountRequests departments={activeDepartments} roles={data?.roles ?? []} onDone={reload} />}
         <div className="table-wrap">
           <table>
             <thead>
@@ -121,7 +138,7 @@ export function Users() {
               {users.map((u) => (
                 <tr key={u.user_id}>
                   {isAdmin && (
-                    <td><input type="checkbox" aria-label={`Select ${u.username}`} checked={selected.includes(u.user_id)} onChange={(e) => setSelected((s) => (e.target.checked ? [...s, u.user_id] : s.filter((id) => id !== u.user_id)))} /></td>
+                    <td>{!isMe(u.user_id) && <input type="checkbox" aria-label={`Select ${u.username}`} checked={selected.includes(u.user_id)} onChange={(e) => setSelected((s) => (e.target.checked ? [...s, u.user_id] : s.filter((id) => id !== u.user_id)))} />}</td>
                   )}
                   <td><strong>{u.username}</strong> {u.online && <span className="badge badge-online">Online</span>}</td>
                   <td>{u.firstname} {u.lastname}<div className="muted" style={{ fontSize: '0.8rem' }}>{u.position}</div></td>
@@ -166,22 +183,25 @@ export function Users() {
               <label className="field"><span>Position</span><input value={editing.form.position} onChange={(e) => set('position', e.target.value)} maxLength={60} /></label>
               {isAdmin && (
                 <>
-                  <label className="field">
-                    <span>Role</span>
-                    <select value={editing.form.usertype} onChange={(e) => set('usertype', e.target.value)}>
-                      {(data?.roles ?? []).map((r: string) => <option key={r} value={r}>{r}</option>)}
-                    </select>
-                  </label>
+                  {/* Your own role and status are changed by another admin, never from here. */}
+                  {!isMe(editing.id) && (
+                    <label className="field">
+                      <span>Role</span>
+                      <select value={editing.form.usertype} onChange={(e) => set('usertype', e.target.value)}>
+                        {(data?.roles ?? []).map((r: string) => <option key={r} value={r}>{r}</option>)}
+                      </select>
+                    </label>
+                  )}
                   <label className="field">
                     <span>Department</span>
                     <select value={editing.form.department} onChange={(e) => set('department', e.target.value)}>
                       <option value="">None</option>
-                      {(data?.departments ?? []).map((d: { id: number; name: string }) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                      {formDepartments(editing.id).map((d) => <option key={d.id} value={d.id}>{d.name}{d.active ? '' : ' (inactive)'}</option>)}
                     </select>
                   </label>
                 </>
               )}
-              {isAdmin && editing.id !== null && (
+              {isAdmin && editing.id !== null && !isMe(editing.id) && (
                 <label className="field">
                   <span>Status</span>
                   <select value={editing.form.status} onChange={(e) => set('status', e.target.value)}>
@@ -208,7 +228,7 @@ export function Users() {
           <table>
             <tbody>
               {(data?.activity_by_user?.[activityFor.user_id] ?? []).map((a: { q: string; a: string; dt: string }, i: number) => (
-                <tr key={i}><td><strong>{a.q}</strong></td><td>{a.a}</td><td className="nowrap">{formatDateTime(a.dt)}</td></tr>
+                <tr key={i}><td><strong>{a.q}</strong></td><td>{stepLabel(a.a)}</td><td className="nowrap">{formatDateTime(a.dt)}</td></tr>
               ))}
             </tbody>
           </table>

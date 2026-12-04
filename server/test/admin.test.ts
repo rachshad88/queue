@@ -57,6 +57,44 @@ describe('user management', () => {
     expect((await (await client()).login('doc1')).status).toBe(401);
     const bulk = await admin.post('/api/users/bulk', { op: 'activate', ids: [staff, 1, 9999] });
     expect(bulk.body).toMatchObject({ applied: 1, skipped: 2 });
+    expect(bulk.body.message).toBe('1 activated, 2 skipped (your own account; not found).');
+  });
+
+  it('keeps the last active admin through the edit form too', async () => {
+    const onlyAdmin = await makeUser('boss', 3, 'admin');
+    const admin = await loggedIn('superadmin');
+    const form = { username: 'boss', firstname: 'F', lastname: 'L', usertype: 'admin', department: 3, status: 'active' };
+    expect((await admin.put(`/api/users/${onlyAdmin}`, { ...form, status: 'inactive' })).body.error).toBe('lastadmin');
+    expect((await admin.put(`/api/users/${onlyAdmin}`, { ...form, usertype: 'staff' })).body.error).toBe('lastadmin');
+    expect(await users().findOne({ _id: onlyAdmin })).toMatchObject({ usertype: 'admin', status: 'active' });
+    expect((await admin.put(`/api/users/${onlyAdmin}`, { ...form, firstname: 'Renamed' })).body.success).toBe(true);
+  });
+
+  it('never lets admins change their own role or status, and moves them without signing them out', async () => {
+    const me = await makeUser('boss', 3, 'admin');
+    await makeUser('boss2', 3, 'admin');
+    const c = await loggedIn('boss');
+    const form = { username: 'boss', firstname: 'F', lastname: 'L', usertype: 'admin', department: 3, status: 'active' };
+    expect((await c.put(`/api/users/${me}`, { ...form, status: 'inactive' })).body.error).toBe('self');
+    expect((await c.put(`/api/users/${me}`, { ...form, usertype: 'staff' })).body.error).toBe('self');
+    expect(await users().findOne({ _id: me })).toMatchObject({ usertype: 'admin', status: 'active' });
+    const moved = await c.put(`/api/users/${me}`, { ...form, department: 5 });
+    expect(moved.body).toMatchObject({ success: true, message: 'User updated.' });
+    expect((await c.get('/api/session')).body.user).toMatchObject({ department_id: 5, department: 'LABORATORY' });
+  });
+
+  it('offers and accepts only active departments, but keeps a user’s current inactive one', async () => {
+    const doc = await makeUser('doc1', 9);
+    const admin = await loggedIn('superadmin');
+    await admin.put('/api/department-management/9', { name: 'NUTRITION', prefix: 'NUT', status: 'inactive' });
+    const list = (await admin.get('/api/users')).body.departments;
+    expect(list[0]).toMatchObject({ id: 15, name: 'WAITING AREA', active: true });
+    expect(list.find((d: { id: number }) => d.id === 9)).toMatchObject({ active: false });
+    const form = { username: 'doc1', firstname: 'F', lastname: 'L', usertype: 'staff', status: 'active' };
+    expect((await admin.post('/api/users', { ...form, username: 'doc2', department: 9 })).body.message).toBe('That department is inactive. Pick an active one.');
+    const other = await makeUser('doc3', 1);
+    expect((await admin.put(`/api/users/${other}`, { ...form, username: 'doc3', department: 9 })).body.message).toBe('That department is inactive. Pick an active one.');
+    expect((await admin.put(`/api/users/${doc}`, { ...form, firstname: 'Renamed', department: 9 })).body.success).toBe(true);
   });
 
   it('hides superadmin accounts from user management and keeps admins from touching them', async () => {
