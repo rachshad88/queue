@@ -626,6 +626,7 @@ tr.is-unattended td, tr.is-unattended:hover td { background: var(--tint-signal);
 .ticket .muted { color: var(--muted); }
 .ticket-number { margin: 0.5rem 0; font-family: var(--f-display); font-weight: 700; font-size: 4.4rem; line-height: 1; letter-spacing: 0.01em; font-variant-numeric: tabular-nums; }
 .ticket-code { font-family: var(--f-display); font-weight: 700; font-size: 1.6rem; letter-spacing: 0.22em; }
+.ticket-return { margin-top: 0.8rem; text-align: center; color: #fff; font-weight: 600; }
 
 /* ---- Live wall: a black room with four TVs and a list of who is waiting ----------- */
 .wall {
@@ -1704,11 +1705,17 @@ tr.is-unattended td, tr.is-unattended:hover td { background: var(--tint-signal);
   .crt::after, .wall-card::after, .tile.tile-serving::after, .mk-stage::after { display: none; }
 }
 
+@page ticket { margin: 3mm; }
 @media print {
   body, .shell, .kiosk, .center-screen { background: #fff !important; color: #000; }
   .no-print, .offline-banner, .topbar, .toasts, .request-notice { display: none !important; }
   .kiosk-card, .ticket { box-shadow: none; animation: none; }
   .ticket { border-color: #000; }
+  /* The ticket at the top of the page with small margins, so a receipt roll feeds only the ticket. */
+  .ticket-page { page: ticket; display: block; min-height: 0; padding: 0; }
+  .ticket { margin: 0 auto; }
+  /* Solid black: grey text comes out faint on a thermal printer. */
+  .ticket, .ticket .muted { color: #000 !important; }
 
   .manual { background: #fff; color: #000; }
   .manual .site-nav, .manual .man-toc, .manual .site-footer { display: none; }

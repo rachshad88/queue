@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, query } from '../api';
 import { useSession } from '../auth';
 import { OfflineBanner } from '../components/OfflineBanner';
@@ -26,7 +26,8 @@ function useIssue(endpoint: string, back: string) {
       setError(result.message ?? 'Failed to issue ticket. Please try again.');
       return;
     }
-    navigate(`/ticket${query({ department_id: result.department_id, queue_number: result.queue_number, code: result.code, back })}`);
+    // The return code travels in history state, not the address, so it never shows up in the browser's history list.
+    navigate(`/ticket${query({ department_id: result.department_id, queue_number: result.queue_number, back })}`, { state: { code: result.code } });
   };
   return { busy: busy || !online, error, issue };
 }
@@ -113,27 +114,78 @@ export function KioskAbtc() {
   );
 }
 
-/** Printable ticket. Prints once on load, then offers the way back to the kiosk. */
+/** Seconds the ticket stays on screen after printing before the kiosk is ready for the next patient. */
+const RETURN_AFTER_S = 8;
+const PRINTED_KEY = 'rhuq-printed-tickets';
+
+/** Tickets this kiosk already printed, so a reload or restored tab never prints a duplicate. */
+function printedTickets(): string[] {
+  try {
+    return JSON.parse(sessionStorage.getItem(PRINTED_KEY) ?? '[]');
+  } catch {
+    return [];
+  }
+}
+function markPrinted(key: string): void {
+  try {
+    sessionStorage.setItem(PRINTED_KEY, JSON.stringify([...printedTickets().slice(-49), key]));
+  } catch {
+    // Storage blocked: a reload may print the ticket again.
+  }
+}
+
+/** Printable ticket. Prints once, then goes back to the kiosk on its own so the next patient never sees it. */
 export function Ticket() {
   const [params] = useSearchParams();
+  const location = useLocation();
+  const navigate = useNavigate();
   const [ticket, setTicket] = useState<Record<string, any> | null>(null);
+  const [left, setLeft] = useState<number | null>(null);
   const back = params.get('back')?.startsWith('/kiosk/') ? params.get('back')! : '/kiosk/waiting';
+  // Older links carried the code in the address; new ones in history state.
+  const code = (location.state as { code?: string } | null)?.code ?? params.get('code');
+  const departmentId = params.get('department_id');
+  const queueNumber = params.get('queue_number');
 
   useEffect(() => {
-    void api(`/ticket${query({ department_id: params.get('department_id'), queue_number: params.get('queue_number'), code: params.get('code') })}`).then(setTicket);
-  }, [params]);
+    void api(`/ticket${query({ department_id: departmentId, queue_number: queueNumber, code })}`).then(setTicket);
+  }, [departmentId, queueNumber, code]);
   useEffect(() => {
-    if (ticket?.success) {
-      const timer = window.setTimeout(() => window.print(), 400);
-      return () => window.clearTimeout(timer);
+    if (!ticket) {
+      return;
     }
-  }, [ticket]);
+    const startCountdown = (): void => setLeft((current) => current ?? RETURN_AFTER_S);
+    const key = `${departmentId}:${ticket.queue_number}:${code ?? ''}`;
+    if (!ticket.success || printedTickets().includes(key)) {
+      startCountdown();
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      // Recorded as it prints, not before, so a cancelled timer never counts as printed.
+      markPrinted(key);
+      window.print();
+      startCountdown();
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [ticket]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (left === null) {
+      return;
+    }
+    if (left <= 0) {
+      // Replace, so Back cannot bring the ticket (and its return code) up again.
+      navigate(back, { replace: true });
+      return;
+    }
+    const timer = window.setTimeout(() => setLeft(left - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [left, back, navigate]);
 
   if (!ticket) {
     return <div className="center-screen muted">Preparing your ticket</div>;
   }
   return (
-    <div className="kiosk">
+    <div className="kiosk ticket-page">
       <div>
         {ticket.success ? (
           <div className="ticket">
@@ -157,8 +209,9 @@ export function Ticket() {
         )}
         <div className="row no-print" style={{ justifyContent: 'center', marginTop: '1rem' }}>
           {ticket.success && <button className="btn" onClick={() => window.print()}>Print again</button>}
-          <Link className="btn btn-primary" to={back} style={{ textDecoration: 'none' }}>Done</Link>
+          <Link className="btn btn-primary" to={back} replace style={{ textDecoration: 'none' }}>Done</Link>
         </div>
+        {left !== null && <p className="ticket-return no-print" role="status">Back to the start in {left}…</p>}
       </div>
     </div>
   );

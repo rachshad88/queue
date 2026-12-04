@@ -57,6 +57,13 @@ describe('ticket kiosks', () => {
     expect(res.body).toMatchObject({ department_id: 15, queue_number: 'DP-001' });
   });
 
+  it('labels a dental ticket DENTAL on the printout, though it is filed in the Waiting Area', async () => {
+    const kiosk = await client();
+    const issued = (await kiosk.post('/api/kiosk/waiting', { ticket_group: 'dental', category: 'regular' })).body;
+    const ticket = await kiosk.get(`/api/ticket?department_id=15&queue_number=${issued.queue_number}&code=${issued.code}`);
+    expect(ticket.body).toMatchObject({ success: true, queue_number: 'DR-001', department_name: 'DENTAL' });
+  });
+
   it('issues AR/AP tickets at the ABTC kiosk and refuses emergency ones', async () => {
     const kiosk = await client();
     expect((await kiosk.post('/api/kiosk/abtc', { category: 'regular' })).body).toMatchObject({ department_id: 8, queue_number: 'AR-001' });

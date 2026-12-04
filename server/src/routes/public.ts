@@ -10,7 +10,7 @@ import { createTicket } from '../services/numbers';
 import { SERVE_ORDER } from '../services/pool';
 import { returningIds } from '../services/queueLog';
 import { assertSingleLogin } from '../services/singleLogin';
-import { scopeDepartments } from '../services/currentPatient';
+import { dentalDepartment, isDentalIssuedNumber, scopeDepartments } from '../services/currentPatient';
 import { sectionKindForDept, sectionRoster } from '../services/stations';
 import { manilaDayStart } from '../time';
 import { clientIp, isInactive, num, sortDepartments, str, trimmed } from '../util';
@@ -163,12 +163,13 @@ publicRouter.get('/ticket', async (req, res) => {
     res.status(404).json({ success: false, message: 'Queue record not found.' });
     return;
   }
-  const dept = await departments().findOne({ _id: departmentId });
+  // Dental tickets are filed in the Waiting Area, but the patient is going to dental.
+  const dept = isDentalIssuedNumber(row.queue_number) ? await dentalDepartment() : await departments().findOne({ _id: departmentId });
   res.json({
     success: true,
     queue_number: row.queue_number,
     category: row.category,
-    department_name: dept?.name?.trim() || `Department ${departmentId}`,
+    department_name: dept?.name?.trim() || (isDentalIssuedNumber(row.queue_number) ? 'DENTAL' : `Department ${departmentId}`),
     return_code: code !== '' ? (row.return_code ?? '') : '',
     printed_at: new Date(),
   });
