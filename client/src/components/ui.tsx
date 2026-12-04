@@ -141,7 +141,16 @@ export interface Paging {
   shown_to: number;
 }
 
-export function Pagination({ paging, onPage }: { paging: Paging; onPage: (page: number) => void }) {
+export function Pagination({ paging, onPage: changePage }: { paging: Paging; onPage: (page: number) => void }) {
+  /**
+   * A new page starts reading from the top, not where the pager sits at the
+   * bottom. An instant jump, like a page load: a smooth scroll is cut short
+   * when a shorter page replaces a long one mid-scroll.
+   */
+  const onPage = (page: number): void => {
+    changePage(page);
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  };
   const start = Math.max(1, Math.min(paging.page - 2, paging.total_pages - 4));
   const end = Math.min(paging.total_pages, start + 4);
   const pages = [];
