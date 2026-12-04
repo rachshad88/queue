@@ -209,12 +209,12 @@ export function play(name: SoundName, gap = 60): void {
 }
 
 /**
- * The chime for a staff notification. It ignores the landing page's sound
- * switch, and stays silent until the person has clicked or typed on the page
- * (browsers block audio before that).
+ * The chime for a staff notification. Follows the same sound switch as the
+ * landing page, and stays silent until the person has clicked or typed on the
+ * page (browsers block audio before that).
  */
 export function alertChime(): void {
-  if (navigator.userActivation && !navigator.userActivation.hasBeenActive) {
+  if (!enabled || (navigator.userActivation && !navigator.userActivation.hasBeenActive)) {
     return;
   }
   const ctx = audio();

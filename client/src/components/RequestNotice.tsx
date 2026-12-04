@@ -4,14 +4,33 @@ import { alertChime } from '../sfx';
 
 export type PendingRequest = { id: string; firstname: string; lastname: string };
 
+const CLOSED_KEY = 'rhuq-closed-requests';
+
+/** Requests closed during this sign-in; kept for the tab, so a reload does not bring them back. */
+function readClosed(): Set<string> {
+  try {
+    return new Set(JSON.parse(sessionStorage.getItem(CLOSED_KEY) ?? '[]'));
+  } catch {
+    return new Set();
+  }
+}
+function saveClosed(): void {
+  try {
+    sessionStorage.setItem(CLOSED_KEY, JSON.stringify([...closed]));
+  } catch {
+    // Storage blocked: closing lasts until the next reload.
+  }
+}
+
 /** Kept outside the component: every page mounts its own layout. */
-let closed = new Set<string>();
+let closed = readClosed();
 /** Requests already seen since sign-in; null until the first list arrives. */
 let seen: Set<string> | null = null;
 
 /** A fresh sign-in is told about waiting requests again. */
 export function resetRequestNotice(): void {
   closed = new Set();
+  saveClosed();
   seen = null;
 }
 
@@ -39,6 +58,7 @@ export function RequestNotice({ requests }: { requests: PendingRequest[] | undef
 
   const close = (): void => {
     requests.forEach((r) => closed.add(r.id));
+    saveClosed();
     setClosedCount(closed.size);
   };
 

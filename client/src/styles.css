@@ -804,9 +804,11 @@ tr.is-unattended td, tr.is-unattended:hover td { background: var(--tint-signal);
 .my-record-forms .form-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
 .account-requests { box-shadow: var(--lift), inset 6px 0 0 var(--yellow), inset 8px 0 0 var(--ink); padding-left: 1.6rem; }
 /* Admins: someone is waiting for an account. Stays until closed or handled. */
-.request-notice { position: fixed; z-index: 45; top: 4.8rem; right: 1.1rem; width: min(360px, calc(100vw - 2.2rem)); display: grid; gap: 0.7rem; padding: 1rem 1.1rem; background: var(--yellow); color: var(--ink); border: 2px solid var(--ink); border-radius: var(--radius-lg); box-shadow: 0 5px 0 var(--ink); animation: pop var(--bounce-ms) var(--ease-bounce) backwards; }
-.request-notice p { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
-.request-notice div { display: flex; justify-content: flex-end; gap: 0.5rem; }
+/* Admins: someone is waiting for an account. A bar in the page flow under the top bar, so it never
+   covers a button or an open menu. */
+.request-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1rem; padding: 0.6rem clamp(0.8rem, 2vw, 1.6rem); background: var(--yellow); color: var(--ink); border-bottom: 2px solid var(--ink); animation: rise 360ms var(--ease-soft) backwards; }
+.request-notice p { flex: 1 1 16rem; margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.request-notice div { display: flex; gap: 0.5rem; }
 .request-notice .btn-primary { background: var(--ink); color: var(--yellow); }
 .menu-btn .nav-badge { position: absolute; top: -0.2rem; right: -0.2rem; }
 .menu-btn { position: relative; }
@@ -995,6 +997,9 @@ tr.is-unattended td, tr.is-unattended:hover td { background: var(--tint-signal);
   --stop: min(64vw, 820px);
   --gap: clamp(2rem, 6vw, 6rem);
   --inset: max(clamp(1.1rem, 4vw, 3rem), calc((100% - 1240px) / 2 + clamp(1.1rem, 4vw, 3rem)));
+  /* Which stop the route is on, 0 to 3. It rests on each stop for half of its scroll and slides
+     between stops in the other half, switching the lit stop halfway (as the script does). */
+  --x: calc(clamp(0, (var(--p, 0) * 3 - 0.25) * 2, 1) + clamp(0, (var(--p, 0) * 3 - 1.25) * 2, 1) + clamp(0, (var(--p, 0) * 3 - 2.25) * 2, 1));
   position: sticky;
   top: var(--nav-h);
   height: calc(100svh - var(--nav-h));
@@ -1010,11 +1015,12 @@ tr.is-unattended td, tr.is-unattended:hover td { background: var(--tint-signal);
   gap: var(--gap);
   margin: 0;
   padding: 0 var(--inset);
-  transform: translate3d(calc(var(--p, 0) * -3 * (var(--stop) + var(--gap))), 0, 0);
+  transform: translate3d(calc(var(--x) * -1 * (var(--stop) + var(--gap))), 0, 0);
   will-change: transform;
 }
-.route-stop { position: relative; flex: none; width: var(--stop); display: grid; justify-items: start; gap: 1rem; opacity: 0.3; transition: opacity 420ms ease; cursor: default; }
-.route-stop.on { opacity: 1; }
+.route-stop { position: relative; flex: none; width: var(--stop); display: grid; justify-items: start; gap: 1rem; opacity: 0.3; cursor: default; }
+/* Full strength only while resting on it; dims the moment it starts sliding, so a stop is never read half off screen. */
+.route-stop.on { opacity: calc(1 - clamp(0, max(var(--x) - var(--i), var(--i) - var(--x)) * 12, 0.7)); }
 /* The place, huge and hollow behind the stop, drifting a little slower than the stop itself. */
 .route-ghost {
   position: absolute;
@@ -1029,7 +1035,7 @@ tr.is-unattended td, tr.is-unattended:hover td { background: var(--tint-signal);
   text-transform: uppercase;
   color: transparent;
   -webkit-text-stroke: 1.5px rgba(255, 255, 255, 0.22);
-  transform: translate3d(calc((var(--p, 0) * 3 - var(--i)) * 14vw), -50%, 0);
+  transform: translate3d(calc((var(--x) - var(--i)) * 14vw), -50%, 0);
   opacity: 0;
   transition: opacity 500ms ease;
   pointer-events: none;
@@ -1042,7 +1048,7 @@ tr.is-unattended td, tr.is-unattended:hover td { background: var(--tint-signal);
 
 .route-map { padding-bottom: clamp(1.4rem, 4vh, 2.6rem); }
 .route-line { position: relative; height: 4px; margin: 0 0.5rem; border-radius: 4px; background: rgba(255, 255, 255, 0.28); container-type: inline-size; }
-.route-fill { position: absolute; inset: 0; border-radius: inherit; background: var(--yellow); transform-origin: 0 50%; transform: scaleX(var(--p, 0)); }
+.route-fill { position: absolute; inset: 0; border-radius: inherit; background: var(--yellow); transform-origin: 0 50%; transform: scaleX(calc(var(--x) / 3)); }
 .route-token {
   position: absolute;
   left: 0;
@@ -1058,7 +1064,7 @@ tr.is-unattended td, tr.is-unattended:hover td { background: var(--tint-signal);
   line-height: 1;
   white-space: nowrap;
   box-shadow: 0 4px 0 #000;
-  transform: translate3d(calc(var(--p, 0) * 100cqi - 50%), 0, 0) rotate(calc(-4deg + var(--p, 0) * 8deg));
+  transform: translate3d(calc(var(--x) / 3 * 100cqi - 50%), 0, 0) rotate(calc(-4deg + var(--x) * 8deg / 3));
 }
 .route-token::after { content: ''; position: absolute; left: 50%; top: 100%; width: 2px; height: 10px; background: #fff; translate: -50% 2px; }
 .route-stations { position: relative; list-style: none; height: 1.4rem; margin: 0.9rem 0.5rem 0; padding: 0; }
@@ -1684,7 +1690,8 @@ tr.is-unattended td, tr.is-unattended:hover td { background: var(--tint-signal);
   .route { height: auto; }
   .route-stage { position: relative; top: 0; height: auto; display: block; overflow: visible; }
   .route-track { flex-direction: column; align-items: stretch; gap: 3rem; padding-block: 2rem; transform: none; }
-  .route-stop { width: auto; }
+  .route-stop { width: auto; transition: opacity 420ms ease; }
+  .route-stop.on { opacity: 1; }
   .route-ghost { transform: translate3d(0, -50%, 0); }
   .route-map { display: none; }
   .join-tv { transform: none; }
