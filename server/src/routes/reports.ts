@@ -5,7 +5,7 @@ import { requireSuperadmin } from '../middleware/auth';
 import { staffNames } from '../services/lookups';
 import { routeOf } from '../services/queueLog';
 import { addDays, manilaDateStart, manilaDayString } from '../time';
-import { contains, num, paginate, sortDepartments, str, trimmed } from '../util';
+import { contains, escapeRegex, num, paginate, sortDepartments, str, trimmed } from '../util';
 
 export const reportsRouter = Router();
 
@@ -47,12 +47,21 @@ function datePreset(from: string, to: string): 'today' | 'week' | 'month' | null
   return from === addDays(today, -29) ? 'month' : null;
 }
 
-/** Audit trail lookup. Deliberately returns nothing until a filter is chosen. */
+/** A whole ticket number, such as R-001, DR-012 or AR-003 (numbers are at least three digits), as opposed to part of one. */
+const WHOLE_TICKET_NUMBER = /^[a-z]+-\d{3,}$/i;
+
+/**
+ * Audit trail lookup. Staff see their own department's entries; the
+ * superadmin picks a department (or all) and sees nothing until they do.
+ * A whole ticket number matches only that number, not DR-001 for R-001.
+ */
 reportsRouter.get('/audit-trail', async (req, res) => {
   const PAGE_SIZE = 20;
-  const selectedDept = str(req.query.department);
+  const s = req.session;
+  const canPick = !!s.is_superadmin;
+  const selectedDept = canPick ? str(req.query.department) : String(s.department_id ?? '');
   const search = trimmed(req.query.search);
-  const hasFilter = selectedDept !== '' || search !== '';
+  const hasFilter = selectedDept !== '' && selectedDept !== '0' ? true : canPick && search !== '';
   const rows: Record<string, unknown>[] = [];
   let paging = paginate(0, 1, PAGE_SIZE);
 
@@ -62,7 +71,7 @@ reportsRouter.get('/audit-trail', async (req, res) => {
       filter.department_id = num(selectedDept);
     }
     if (search !== '') {
-      filter.queue_number = contains(search);
+      filter.queue_number = WHOLE_TICKET_NUMBER.test(search) ? new RegExp(`^${escapeRegex(search)}$`, 'i') : contains(search);
     }
     paging = paginate(await queueLog().countDocuments(filter), num(req.query.page) || 1, PAGE_SIZE);
     const logs = await queueLog().find(filter).sort({ created_at: -1, _id: -1 }).skip(paging.offset).limit(PAGE_SIZE).toArray();
@@ -71,6 +80,7 @@ reportsRouter.get('/audit-trail', async (req, res) => {
     for (const log of logs) {
       rows.push({
         id: String(log._id),
+        queue_id: log.queue_id ?? null,
         queue_number: log.queue_number,
         action: log.action,
         created_at: log.created_at,
@@ -80,7 +90,16 @@ reportsRouter.get('/audit-trail', async (req, res) => {
       });
     }
   }
-  res.json({ success: true, departments: await departmentOptions(), has_filter: hasFilter, rows, paging });
+  const ownDept = canPick ? null : await departments().findOne({ _id: s.department_id ?? 0 });
+  res.json({
+    success: true,
+    can_pick: canPick,
+    department_name: ownDept?.name ?? '',
+    departments: canPick ? await departmentOptions() : [],
+    has_filter: hasFilter,
+    rows,
+    paging,
+  });
 });
 
 /** Full queue audit log with filters (superadmin). */

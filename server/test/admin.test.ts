@@ -315,8 +315,42 @@ describe('departments and reports', () => {
     expect(logs.actions).toEqual(['finished', 'serving']);
     expect((await admin.get('/api/queue-logs?from=2020-01-01&to=2020-01-02')).body.records).toHaveLength(0);
     const trail = (await lab.get('/api/audit-trail')).body;
-    expect(trail).toMatchObject({ has_filter: false, rows: [] });
+    expect(trail).toMatchObject({ has_filter: true, can_pick: false, department_name: 'LABORATORY' });
+    expect(trail.rows).toHaveLength(2);
     expect((await lab.get('/api/audit-trail?search=R-0')).body.rows).toHaveLength(2);
+    expect((await admin.get('/api/audit-trail')).body).toMatchObject({ has_filter: false, can_pick: true, rows: [] });
+  });
+
+  it('keeps staff to their own department in the audit trail', async () => {
+    await makeUser('lab1', 5);
+    await makeUser('pharm1', 6);
+    await seedRow(5, 'R-001');
+    const lab = await loggedIn('lab1');
+    await lab.post('/api/serve-next', { department_id: 5 });
+    const pharm = await loggedIn('pharm1');
+    for (const query of ['', '?department=all', '?department=5', '?search=R-001', '?department=5&search=R-001']) {
+      expect((await pharm.get(`/api/audit-trail${query}`)).body.rows, query).toEqual([]);
+    }
+    expect((await pharm.get('/api/audit-trail')).body.departments).toEqual([]);
+    expect((await (await loggedIn('superadmin')).get('/api/audit-trail?department=5')).body.rows).toHaveLength(1);
+  });
+
+  it('follows one ticket number exactly, with its ticket and day on each row', async () => {
+    await makeUser('lab1', 5);
+    const at = (daysAgo: number) => new Date(Date.now() - daysAgo * 86400000);
+    await queueLog().insertMany([
+      { queue_id: 1, queue_number: 'R-001', action: 'serving', department_id: 5, user_id: 2, created_at: at(0) },
+      { queue_id: 2, queue_number: 'DR-001', action: 'serving', department_id: 5, user_id: 2, created_at: at(0) },
+      { queue_id: 3, queue_number: 'AR-001', action: 'serving', department_id: 5, user_id: 2, created_at: at(0) },
+      { queue_id: 4, queue_number: 'R-0011', action: 'serving', department_id: 5, user_id: 2, created_at: at(0) },
+      { queue_id: 5, queue_number: 'R-001', action: 'finished', department_id: 5, user_id: 2, created_at: at(2) },
+    ] as never);
+    const admin = await loggedIn('superadmin');
+    const exact = (await admin.get('/api/audit-trail?search=r-001')).body.rows;
+    expect(exact.map((r: { queue_id: number }) => r.queue_id)).toEqual([1, 5]);
+    expect(exact[0]).toMatchObject({ queue_number: 'R-001', queue_id: 1 });
+    const partial = (await admin.get('/api/audit-trail?search=001')).body.rows;
+    expect(partial).toHaveLength(5);
   });
 
   it('reads reversed log dates as the same range', async () => {

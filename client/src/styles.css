@@ -247,6 +247,8 @@ input:focus, select:focus, textarea:focus { outline: none; box-shadow: 0 0 0 4px
 .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 0 1rem; }
 .filters { display: flex; flex-wrap: wrap; gap: 0.7rem; align-items: end; }
 .filters .field { margin: 0; }
+/* A fixed value in a filter row (staff's own department): sits on the same line as the inputs beside it. */
+.field-static { display: flex; align-items: center; min-height: calc(1.5em + 1.16rem + 4px); padding: 0 0.85rem; border: 2px dashed var(--ink); border-radius: var(--radius-sm); background: var(--tint-blue); font-weight: 650; }
 .check-field { display: inline-flex; align-items: center; gap: 0.5rem; align-self: end; min-height: 44px; font-weight: 600; cursor: pointer; }
 
 /* ---- Shell: the signed-in pages sit on the cobalt sky, under a black top bar ------- */
@@ -371,6 +373,9 @@ th button:focus-visible { outline: 2px solid var(--yellow); outline-offset: 2px;
 tbody tr { animation: fade-in 320ms ease backwards; }
 tbody tr:hover td { background: #f1f4ff; }
 tbody tr:last-child td { border-bottom: 0; }
+/* A day heading inside a table, over that day's rows. */
+tbody tr.day-row th { padding: 0.5rem 0.9rem; background: var(--tint-blue); color: var(--ink); font-family: var(--f-serif); font-style: italic; font-weight: 700; font-size: 0.92rem; border-bottom: 1px solid var(--line); }
+tbody tr.day-row:hover th { background: var(--tint-blue); }
 tr.is-serving td, tr.is-serving:hover td { background: var(--tint-yellow); }
 tr.is-serving td:first-child { box-shadow: inset 5px 0 0 var(--yellow), inset 6px 0 0 var(--ink); }
 tr.is-unattended td, tr.is-unattended:hover td { background: var(--tint-signal); }
