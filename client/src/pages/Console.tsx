@@ -167,7 +167,7 @@ export function Console() {
   const needsWindow = info.sectioned && !q?.active_window && !info.active_window;
   const isPlainNumber = /^(?:R|P|E)-\d+$/.test(serving ?? '');
   const targets = (transferTargets ?? [])
-    .filter((t) => t.id !== q?.serving_department_id)
+    .filter((t) => t.id !== q?.serving_department_id && t.id !== deptId)
     .map((t) => ({ ...t, disabled: isPlainNumber && t.id === q?.dental_department_id }));
   const shortest = shortestIds(targets);
 

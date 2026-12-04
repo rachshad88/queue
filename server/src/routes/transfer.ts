@@ -15,6 +15,9 @@ import type { Category } from '../db';
 
 export const transferRouter = Router();
 
+/** How long after printing a ticket's return code can re-queue a returning patient. */
+const RETURN_CODE_DAYS = 7;
+
 /** Move the operator's current serving patient to another department. */
 transferRouter.post('/transfer', async (req, res) => {
   const s = req.session;
@@ -57,7 +60,8 @@ transferRouter.post('/transfer', async (req, res) => {
 
   // Category: E- stays emergency, P- stays priority. A regular ticket is
   // promoted to priority only when the LABORATORY sends it to CLINIC 1/2/3
-  // or ADMISSION.
+  // or ADMISSION. A transfer never lowers what the patient already has (a
+  // returning or lab-promoted patient stays priority as they move on).
   const allDepts = await departments().find().toArray();
   const keepIds = allDepts.filter((d) => ['CLINIC 1', 'CLINIC 2', 'CLINIC 3', 'ADMISSION'].includes(d.name.trim().toUpperCase())).map((d) => d._id);
   const labId = allDepts.find((d) => d.name.trim().toUpperCase() === 'LABORATORY' && !isInactive(d.status))?._id ?? 0;
@@ -67,6 +71,9 @@ transferRouter.post('/transfer', async (req, res) => {
     category = 'emergency';
   } else if (tier === 'p' || (sourceDept === labId && keepIds.includes(targetDept))) {
     category = 'priority';
+  }
+  if (categoryRank(row.category) < categoryRank(category)) {
+    category = row.category;
   }
 
   let arrivalNumber: string;
@@ -144,14 +151,24 @@ transferRouter.post('/prioritize', async (req, res) => {
     res.json({ success: false, message: 'Return code not found. Check the code printed on the ticket.' });
     return;
   }
+  if (row.created_at.getTime() < Date.now() - RETURN_CODE_DAYS * 86400 * 1000) {
+    res.json({ success: false, message: `That return code has expired. Codes work for ${RETURN_CODE_DAYS} days after the ticket was printed.` });
+    return;
+  }
   const oldDept = row.department_id;
   const oldStatus = row.status;
   if (oldStatus === 'serving') {
     res.json({ success: false, message: 'That ticket is currently being served and cannot be moved' });
     return;
   }
-  if ((oldStatus === 'waiting' || oldStatus === 'hold') && oldDept === currentDept) {
-    res.json({ success: false, message: 'That ticket is already waiting in this department' });
+  if (oldStatus === 'waiting' || oldStatus === 'hold') {
+    if (oldDept === currentDept) {
+      res.json({ success: false, message: oldStatus === 'hold' ? 'That ticket is on hold in this department. Call it from the queue below.' : 'That ticket is already waiting in this department' });
+      return;
+    }
+    // Still in another queue: moving them here would silently take them out of it.
+    const where = (await departments().findOne({ _id: oldDept }, { projection: { name: 1 } }))?.name ?? 'another department';
+    res.json({ success: false, message: `${row.queue_number} is still ${oldStatus === 'hold' ? 'on hold' : 'waiting'} in ${where}. Finish or transfer them there first.` });
     return;
   }
 
@@ -181,7 +198,8 @@ transferRouter.post('/prioritize', async (req, res) => {
 
   const at = new Date();
   const moved = await queue().updateOne(
-    { _id: row._id, status: oldStatus },
+    // Unchanged since it was read, so two staff entering one code re-queue it once.
+    { _id: row._id, status: oldStatus, department_id: oldDept, queue_number: row.queue_number },
     { $set: { department_id: currentDept, queue_number: newNumber, status: 'waiting', served_by: null, section_id: null, category, category_rank: categoryRank(category), transferred_at: at, arrival_at: at } },
   );
   if (moved.modifiedCount !== 1) {
@@ -189,7 +207,7 @@ transferRouter.post('/prioritize', async (req, res) => {
     return;
   }
 
-  await logQueueAction(ip, row._id, newNumber, oldDept, userId, 'prioritized_out', currentDept, oldStatus, 'waiting');
+  await logQueueAction(ip, row._id, row.queue_number, oldDept, userId, 'prioritized_out', currentDept, oldStatus, 'waiting');
   await logQueueAction(ip, row._id, newNumber, currentDept, userId, 'prioritized_in', oldDept, 'waiting', 'waiting');
   queueUpdated(oldDept);
   queueUpdated(currentDept);

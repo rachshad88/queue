@@ -475,6 +475,75 @@ describe('transfers and returning patients', () => {
     expect((await lab.get('/api/queue?department_id=5')).body.serving_is_returning).toBe(true);
   });
 
+  it('logs where a returning patient left from under the number they had there', async () => {
+    await makeUser('lab1', 5);
+    await seedRow(5, 'R-004', { secondsAgo: 2 * DAY });
+    const id = await seedRow(1, 'R-004', { status: 'done', returnCode: 'AB12' });
+    const res = (await (await loggedIn('lab1')).post('/api/prioritize', { code: 'AB12' })).body;
+    expect(res.queue_number).not.toBe('R-004');
+    const logs = await queueLog().find({ queue_id: id }).toArray();
+    expect(logs.map((l) => `${l.action}:${l.queue_number}`).sort()).toEqual([`prioritized_in:${res.queue_number}`, 'prioritized_out:R-004']);
+  });
+
+  it('refuses a return code for a patient still waiting or on hold elsewhere, or on hold here', async () => {
+    await makeUser('lab1', 5);
+    const waiting = await seedRow(1, 'R-030', { returnCode: 'EF56' });
+    await seedRow(5, 'R-050', { status: 'hold', returnCode: 'JK90' });
+    const lab = await loggedIn('lab1');
+    expect((await lab.post('/api/prioritize', { code: 'EF56' })).body).toMatchObject({ success: false, message: 'R-030 is still waiting in CLINIC 1. Finish or transfer them there first.' });
+    expect((await row(waiting))!.department_id).toBe(1);
+    expect((await lab.post('/api/prioritize', { code: 'JK90' })).body.message).toBe('That ticket is on hold in this department. Call it from the queue below.');
+  });
+
+  it('refuses a return code more than 7 days old', async () => {
+    await makeUser('lab1', 5);
+    await seedRow(1, 'R-040', { status: 'done', returnCode: 'GH78', secondsAgo: 8 * DAY });
+    await seedRow(1, 'R-041', { status: 'done', returnCode: 'GH79', secondsAgo: 6 * DAY });
+    const lab = await loggedIn('lab1');
+    expect((await lab.post('/api/prioritize', { code: 'GH78' })).body).toMatchObject({ success: false, message: 'That return code has expired. Codes work for 7 days after the ticket was printed.' });
+    expect((await lab.post('/api/prioritize', { code: 'GH79' })).body.success).toBe(true);
+  });
+
+  it('re-queues a returning patient only once when two staff enter the code together', async () => {
+    await makeUser('lab1', 5);
+    await makeUser('lab2', 5);
+    const id = await seedRow(1, 'R-060', { status: 'done', returnCode: 'LM12' });
+    const results = await Promise.all([(await loggedIn('lab1')).post('/api/prioritize', { code: 'LM12' }), (await loggedIn('lab2')).post('/api/prioritize', { code: 'LM12' })]);
+    expect(results.filter((r) => r.body.success)).toHaveLength(1);
+    expect(await queueLog().countDocuments({ queue_id: id, action: 'prioritized_in' })).toBe(1);
+  });
+
+  it('keeps priority once given when the patient is transferred on', async () => {
+    await makeUser('lab1', 5);
+    await makeUser('doc1', 1);
+    const promoted = await seedRow(5, 'R-010');
+    const lab = await loggedIn('lab1');
+    await lab.post('/api/serve-next', { department_id: 5 });
+    await lab.post('/api/transfer', { department_id: 1 });
+    expect((await row(promoted))!.category).toBe('priority');
+    const doc = await loggedIn('doc1');
+    await doc.post('/api/serve-next', { department_id: 1 });
+    expect((await doc.post('/api/transfer', { department_id: 3 })).body.success).toBe(true);
+    expect(await row(promoted)).toMatchObject({ department_id: 3, category: 'priority' });
+
+    const returnee = await seedRow(1, 'R-020', { status: 'done', returnCode: 'CD34' });
+    await lab.post('/api/prioritize', { code: 'CD34' });
+    await lab.post('/api/serve-next', { department_id: 5 });
+    await lab.post('/api/transfer', { department_id: 6 });
+    expect(await row(returnee)).toMatchObject({ department_id: 6, category: 'priority' });
+  });
+
+  it('never offers the console’s own department as a transfer target', async () => {
+    await makeUser('wait1', 15);
+    await seedRow(7, 'DR-001');
+    const c = await loggedIn('wait1');
+    await c.post('/api/sections/waiting/assign', { section_id: 1 });
+    await c.post('/api/serve-next', { department_id: 15 });
+    const ids = (await c.get('/api/console')).body.transfer_departments.map((d: { id: number }) => d.id);
+    expect(ids).not.toContain(15);
+    expect(ids).not.toContain(7);
+  });
+
   it('keeps counting a lab patient as finished there after they return and move on', async () => {
     await makeUser('lab1', 5);
     const id = await seedRow(5, 'R-001', { returnCode: 'CD34' });

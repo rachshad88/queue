@@ -270,7 +270,7 @@ const SECTIONS: Section[] = [
     id: 'lab',
     title: 'Returning lab patients',
     who: 'Laboratory',
-    lede: 'Back with results? Type the return code from their ticket.',
+    lede: 'Back with results? Type the return code from their ticket. Codes work for 7 days after the ticket was printed.',
     body: (
       <Scene className="mk-lab-scene">
         <div className="mk-flow">

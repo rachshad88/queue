@@ -67,7 +67,8 @@ queueRouter.get('/console', async (req, res) => {
   const dentalBlocked = current !== null && dental !== null && isPlainQueueNumber(current.queue_number);
   const counts = await waitingCountsByDepartment();
   const transferTargets = all
-    .filter((d) => current === null || d._id !== current.department_id)
+    // Never the console's own department (the transfer refuses it) nor where the patient already is.
+    .filter((d) => d._id !== deptId && (current === null || d._id !== current.department_id))
     .map((d) => ({ id: d._id, name: d.name, server: d.server, waiting: counts[d._id] ?? 0, disabled: dentalBlocked && d._id === dental!._id }));
 
   // Change-password prompt: shown once per login.

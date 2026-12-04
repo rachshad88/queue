@@ -1,5 +1,5 @@
 import { config } from '../config';
-import { departments, queue, type DepartmentDoc } from '../db';
+import { departments, queue, type Category, type DepartmentDoc } from '../db';
 
 /**
  * The operator's "current patient" across a console's merged lane.
@@ -14,6 +14,7 @@ export interface CurrentPatient {
   queue_number: string;
   department_id: number;
   department_name: string | null;
+  category: Category;
 }
 
 /** The active dental department (lowest id), or null when none is configured. */
@@ -44,7 +45,7 @@ export async function resolveCurrentPatient(consoleDeptId: number, userId: numbe
     return null;
   }
   const dept = await departments().findOne({ _id: row.department_id }, { projection: { name: 1 } });
-  return { id: row._id, queue_number: row.queue_number, department_id: row.department_id, department_name: dept?.name ?? null };
+  return { id: row._id, queue_number: row.queue_number, department_id: row.department_id, department_name: dept?.name ?? null, category: row.category ?? 'regular' };
 }
 
 export const DENTAL_NUMBER = /^(?:DR|DP|DE)-\d+$/;
