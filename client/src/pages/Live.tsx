@@ -121,7 +121,10 @@ export function Live() {
       const number = String(payload?.queue_number ?? '').trim();
       const dept = Number(payload?.dept);
       if (number && selected.includes(dept)) {
-        const label = String(payload?.section ?? '').trim();
+        // Only a department with windows has a card per window; any other
+        // department's single card is `d<id>`, whatever label the call carries.
+        const windowed = data.find((d) => d.id === dept)?.is_sectioned ?? cardCount(dept) > 1;
+        const label = windowed ? String(payload?.section ?? '').trim() : '';
         const keys = [`d${dept}`, ...(label ? [`${dept}:${label}`] : [])];
         announceOnce(keys, number, label ? `${dept}:${label}` : `d${dept}`);
       }
