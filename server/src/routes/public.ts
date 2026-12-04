@@ -264,7 +264,8 @@ async function liveServing(ids: number[], dayStart: Date): Promise<Record<string
 
   for (const deptId of ids) {
     const dept = await departments().findOne({ _id: deptId });
-    if (!dept) {
+    // A deactivated department leaves the wall, as it leaves the wall's settings.
+    if (!dept || isInactive(dept.status)) {
       continue;
     }
     const kind = sectionKindForDept(dept._id, dept.name);

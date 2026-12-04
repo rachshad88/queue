@@ -651,11 +651,12 @@ tr.is-unattended td, tr.is-unattended:hover td { background: var(--tint-signal);
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  display: flex;
-  flex-direction: column;
+  /* Fixed rows, so every card's window name, number and staff line up with its neighbours'. */
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  justify-items: center;
   align-items: center;
-  justify-content: center;
-  gap: 3%;
+  row-gap: 3%;
   padding: clamp(0.5rem, 1.5vmin, 1.25rem);
   text-align: center;
   border-radius: 7% / 10%;
@@ -680,8 +681,9 @@ tr.is-unattended td, tr.is-unattended:hover td { background: var(--tint-signal);
   background: radial-gradient(120% 90% at 50% 35%, #4a7ff5 0%, var(--cobalt-deep) 62%, var(--cobalt-night) 100%);
   box-shadow: 0 0 0 2px #2c3470, 0 0 60px 8px rgba(130, 170, 255, 0.45);
 }
-.wall-card .dept { font-family: var(--f-display); font-weight: 700; font-size: min(8.5cqi, 13cqb); line-height: 1.05; text-transform: uppercase; text-shadow: 0 0.12em 0 #000; }
+.wall-card .dept { grid-row: 1; padding-top: 4%; font-family: var(--f-display); font-weight: 700; font-size: min(8.5cqi, 13cqb); line-height: 1.05; text-transform: uppercase; text-shadow: 0 0.12em 0 #000; }
 .wall-card .num {
+  grid-row: 2;
   display: inline-block;
   white-space: nowrap;
   font-family: var(--f-display);
@@ -697,15 +699,15 @@ tr.is-unattended td, tr.is-unattended:hover td { background: var(--tint-signal);
   animation: pop var(--bounce-ms) var(--ease-bounce) backwards;
 }
 .wall-card .num.idle { color: rgba(255, 255, 255, 0.2); -webkit-text-stroke: 0; text-shadow: none; }
-.wall-card .staff { max-width: 100%; min-height: 1.2em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-inline: 0.15em; font-family: var(--f-serif); font-style: italic; font-weight: 700; font-size: min(6cqi, 9.5cqb); color: rgba(255, 255, 255, 0.9); }
+.wall-card .staff { grid-row: 4; max-width: 100%; min-height: 1.25em; line-height: 1.25; padding-bottom: 4%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-inline: 0.15em; font-family: var(--f-serif); font-style: italic; font-weight: 700; font-size: min(6cqi, 9.5cqb); color: rgba(255, 255, 255, 0.9); }
 /* A new number: the screen flashes orange a few times, with the ellipse glow round the number. */
 .wall-card.flash { animation: wall-flash 1s ease-in-out 5; }
 .wall-card.flash .num { animation: pop var(--bounce-ms) var(--ease-bounce) backwards; }
 @keyframes wall-flash {
   50% { background: radial-gradient(120% 90% at 50% 40%, #ff7a45 0%, var(--signal) 60%, #a8300a 100%); box-shadow: 0 0 0 2px #000, 0 0 80px 14px rgba(255, 160, 80, 0.7); }
 }
-.wall-returning { display: inline-block; padding: 0.25em 0.8em; border-radius: 999px; background: #fff; color: #000; font-family: var(--f-display); font-weight: 700; font-size: min(4.6cqi, 7cqb); line-height: 1.2; text-transform: uppercase; border: 2px solid #000; }
-.wall-card-empty { background: transparent; box-shadow: none; border: 2px dashed rgba(255, 255, 255, 0.16); animation: none; }
+.wall-returning { grid-row: 3; display: inline-block; padding: 0.25em 0.8em; border-radius: 999px; background: #fff; color: #000; font-family: var(--f-display); font-weight: 700; font-size: min(4.6cqi, 7cqb); line-height: 1.2; text-transform: uppercase; border: 2px solid #000; }
+.wall-card-empty { display: flex; align-items: center; justify-content: center; background: transparent; box-shadow: none; border: 2px dashed rgba(255, 255, 255, 0.16); animation: none; }
 .wall-card-empty::after { content: none; }
 .wall-card-empty p { max-width: 80%; color: rgba(255, 255, 255, 0.65); font-family: var(--f-serif); font-style: italic; font-weight: 700; font-size: min(6cqi, 9.5cqb); line-height: 1.25; }
 .wall-settings { position: absolute; top: 8px; left: 8px; z-index: 5; color: #fff; opacity: 0.35; transition: opacity 150ms ease; }

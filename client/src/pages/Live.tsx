@@ -92,6 +92,14 @@ export function Live() {
       return;
     }
     setFailed(false);
+    // The server leaves out departments that were deactivated or deleted; they
+    // are gone from the settings too, so drop them here or their slot stays taken.
+    const shown = new Set((result as Dept[]).map((d) => d.id));
+    if (selected.some((id) => !shown.has(id))) {
+      const kept = selected.filter((id) => shown.has(id));
+      setSelected(kept);
+      save('live_selected_depts', kept);
+    }
     const next: Record<string, string> = {};
     for (const dept of result as Dept[]) {
       const entries = dept.is_sectioned ? dept.serving.map((s) => [`${dept.id}:${s.section}`, s] as const) : dept.serving.slice(0, 1).map((s) => [`d${dept.id}`, s] as const);

@@ -330,6 +330,13 @@ describe('public displays', () => {
     expect(JSON.stringify(wall)).not.toContain('Tester');
   });
 
+  it('drops a deactivated department from the wall', async () => {
+    const admin = await loggedIn('superadmin');
+    await admin.put('/api/department-management/9', { name: 'NUTRITION', prefix: 'NUT', status: 'inactive' });
+    const wall = (await request(app).get('/api/live-serving?ids=1,9')).body;
+    expect(wall.map((d: { id: number }) => d.id)).toEqual([1]);
+  });
+
   it('lists the wall configuration and answers the health probe', async () => {
     const cfg = (await request(app).get('/api/live-config')).body;
     expect(cfg.departments[0]).toEqual({ id: 15, name: 'WAITING AREA' });
