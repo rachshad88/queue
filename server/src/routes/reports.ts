@@ -15,8 +15,12 @@ const departmentOptions = async () => sortDepartments(await departments().find()
 function dateRange(fromParam: string, toParam: string): { from: string; to: string; filter: Document } {
   const today = manilaDayString();
   const hasRange = fromParam !== '' || toParam !== '';
-  const from = hasRange ? fromParam : today;
-  const to = hasRange ? toParam : today;
+  let from = hasRange ? fromParam : today;
+  let to = hasRange ? toParam : today;
+  // Dates picked the wrong way round mean the same range.
+  if (from !== '' && to !== '' && from > to) {
+    [from, to] = [to, from];
+  }
   const filter: Document = {};
   const start = manilaDateStart(from);
   const end = manilaDateStart(to);

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { query } from '../api';
+import { DateRangeFields } from '../components/DateRangeFields';
 import { JourneyModal } from '../components/Journey';
 import { Layout } from '../components/Layout';
 import { CategoryBadge, Pagination, StatusBadge, useApi } from '../components/ui';
@@ -47,14 +48,7 @@ export function QueueTrail() {
             change({ q: search });
           }}
         >
-          <label className="field">
-            <span>From</span>
-            <input type="date" value={filters.from || data?.from || ''} max={data?.today} onChange={(e) => change({ from: e.target.value, to: filters.to || data?.to || '' })} />
-          </label>
-          <label className="field">
-            <span>To</span>
-            <input type="date" value={filters.to || data?.to || ''} max={data?.today} onChange={(e) => change({ to: e.target.value, from: filters.from || data?.from || '' })} />
-          </label>
+          <DateRangeFields from={filters.from || data?.from || ''} to={filters.to || data?.to || ''} today={data?.today} onChange={(range) => change(range)} />
           {data?.can_pick && (
             <label className="field">
               <span>Department</span>

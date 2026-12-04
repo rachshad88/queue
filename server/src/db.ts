@@ -240,9 +240,13 @@ async function ensureIndexes(): Promise<void> {
   );
 
   await queueLog().createIndex({ queue_id: 1, action: 1 });
-  await queueLog().createIndex({ created_at: -1 });
-  await queueLog().createIndex({ user_id: 1, created_at: -1 });
-  await queueLog().createIndex({ department_id: 1, created_at: -1 });
+  // Logs list newest first with _id as the tie-break: each index ends in that
+  // order, so a page is read straight off the index instead of sorted in
+  // memory, which MongoDB refuses past 100 MB on deep pages of a long range.
+  await queueLog().createIndex({ created_at: -1, _id: -1 });
+  await queueLog().createIndex({ user_id: 1, created_at: -1, _id: -1 });
+  await queueLog().createIndex({ department_id: 1, created_at: -1, _id: -1 });
+  await queueLog().createIndex({ action: 1, created_at: -1, _id: -1 });
 
   await sectionLog().createIndex({ kind: 1, section_id: 1, created_at: -1 });
   await sections().createIndex({ kind: 1, section_id: 1 }, { unique: true });

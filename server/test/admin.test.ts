@@ -319,6 +319,25 @@ describe('departments and reports', () => {
     expect((await lab.get('/api/audit-trail?search=R-0')).body.rows).toHaveLength(2);
   });
 
+  it('reads reversed log dates as the same range', async () => {
+    await makeUser('lab1', 5);
+    await queueLog().insertOne({ queue_number: 'R-001', action: 'serving', department_id: 5, user_id: 2, created_at: new Date('2026-03-10T03:00:00Z') } as never);
+    const admin = await loggedIn('superadmin');
+    const logs = (await admin.get('/api/queue-logs?from=2026-03-12&to=2026-03-09')).body;
+    expect(logs).toMatchObject({ from: '2026-03-09', to: '2026-03-12' });
+    expect(logs.records).toHaveLength(1);
+    expect((await admin.get('/api/server-history?from=2026-03-12&to=2026-03-09')).body).toMatchObject({ from: '2026-03-09', to: '2026-03-12' });
+  });
+
+  it('pages the log newest first straight from an index, however far back', async () => {
+    const since = { created_at: { $gte: new Date('2025-01-01') } };
+    const stages = (plan: Record<string, unknown>): string[] => [String(plan.stage), ...(plan.inputStage ? stages(plan.inputStage as Record<string, unknown>) : [])];
+    for (const filter of [since, { ...since, department_id: 5 }, { ...since, user_id: 2 }, { ...since, action: 'hold' }, {}]) {
+      const explained = await queueLog().find(filter).sort({ created_at: -1, _id: -1 }).skip(100000).limit(25).explain();
+      expect(stages(explained.queryPlanner.winningPlan), JSON.stringify(filter)).not.toContain('SORT');
+    }
+  });
+
   it('pages the audit trail 20 entries at a time', async () => {
     const lab = await makeUser('lab1', 5);
     await queueLog().insertMany(

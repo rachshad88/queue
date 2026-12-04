@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { query } from '../api';
 import { Layout } from '../components/Layout';
-import { JourneyModal } from '../components/Journey';
+import { DateRangeFields } from '../components/DateRangeFields';
+import { JourneyModal, stepLabel } from '../components/Journey';
 import { Pagination, useApi } from '../components/ui';
 import { formatDateTime } from '../format';
 
@@ -37,7 +38,7 @@ export function QueueLogs() {
             <span>Action</span>
             <select value={filters.action} onChange={(e) => change({ action: e.target.value })}>
               <option value="">All</option>
-              {(data?.actions ?? []).map((a: string) => <option key={a} value={a}>{a}</option>)}
+              {[...(data?.actions ?? [])].sort((a: string, b: string) => stepLabel(a).localeCompare(stepLabel(b))).map((a: string) => <option key={a} value={a}>{stepLabel(a)}</option>)}
             </select>
           </label>
           <label className="field">
@@ -47,8 +48,7 @@ export function QueueLogs() {
               {(data?.operators ?? []).map((o: { uid: number; name: string }) => <option key={o.uid} value={o.uid}>{o.name}</option>)}
             </select>
           </label>
-          <label className="field"><span>From</span><input type="date" value={filters.from || data?.from || ''} max={data?.today} onChange={(e) => change({ from: e.target.value, to: filters.to || data?.to || '' })} /></label>
-          <label className="field"><span>To</span><input type="date" value={filters.to || data?.to || ''} max={data?.today} onChange={(e) => change({ to: e.target.value, from: filters.from || data?.from || '' })} /></label>
+          <DateRangeFields from={filters.from || data?.from || ''} to={filters.to || data?.to || ''} today={data?.today} onChange={(range) => change(range)} />
           <label className="field"><span>Queue number</span><input value={search} onChange={(e) => setSearch(e.target.value)} /></label>
           <button className="btn">Search</button>
           <button type="button" className="btn" onClick={() => { setSearch(''); setFilters(BLANK); }}>Today only</button>
@@ -62,7 +62,7 @@ export function QueueLogs() {
                 <tr key={r.id}>
                   <td className="nowrap">{formatDateTime(r.created_at)}</td>
                   <td><button type="button" className="ticket-link" title="See where this ticket has been" onClick={() => setJourneyFor(r.queue_id)}>{r.queue_number}</button></td>
-                  <td>{r.action}</td>
+                  <td>{stepLabel(r.action)}</td>
                   <td>{r.old_status ?? ''}{r.new_status ? ` to ${r.new_status}` : ''}</td>
                   <td>{r.department}</td>
                   <td className="nowrap">{r.from_department ? <>{r.from_department} → <strong>{r.to_department}</strong></> : <span className="muted">—</span>}</td>

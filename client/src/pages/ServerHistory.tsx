@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { query } from '../api';
 import { BASE } from '../base';
+import { DateRangeFields } from '../components/DateRangeFields';
 import { Layout } from '../components/Layout';
 import { CategoryBadge, Pagination, StatusBadge, useApi } from '../components/ui';
 import { formatDateTime } from '../format';
@@ -53,8 +54,7 @@ export function ServerHistory() {
               {(data?.servers ?? []).map((s: { id: number; name: string }) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
           </label>
-          <label className="field"><span>From</span><input type="date" value={filters.from || data?.from || ''} max={data?.today} onChange={(e) => change({ from: e.target.value, to: filters.to || data?.to || '' })} /></label>
-          <label className="field"><span>To</span><input type="date" value={filters.to || data?.to || ''} max={data?.today} onChange={(e) => change({ to: e.target.value, from: filters.from || data?.from || '' })} /></label>
+          <DateRangeFields from={filters.from || data?.from || ''} to={filters.to || data?.to || ''} today={data?.today} onChange={(range) => change(range)} />
           <label className="field"><span>Queue number</span><input value={search} onChange={(e) => setSearch(e.target.value)} /></label>
           <button className="btn">Search</button>
           <button type="button" className="btn" onClick={() => { setSearch(''); setFilters(BLANK); }}>Today only</button>
