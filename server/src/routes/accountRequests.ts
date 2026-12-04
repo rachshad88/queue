@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { ObjectId } from 'mongodb';
 import { config } from '../config';
 import { accountRequests, departments, isDuplicateKey } from '../db';
+import { accountRequestsChanged } from '../realtime';
 import { requireAdmin, throttle } from '../middleware/auth';
 import { clientIp, isInactive, sortDepartments, str, trimmed } from '../util';
 import { departmentField, profileInput, textField } from '../validation';
@@ -71,6 +72,7 @@ accountRequestPublicRouter.post('/account-requests', throttle('account-request',
     }
     throw error;
   }
+  accountRequestsChanged();
   res.json({ success: true, code, username: profile.value.username, message: 'Request sent. An admin will review it.' });
 });
 
@@ -138,6 +140,7 @@ accountRequestAdminRouter.post('/account-requests/:id/approve', requireAdmin, as
     res.json({ success: false, message: added.message });
     return;
   }
+  accountRequestsChanged();
   res.json({ success: true, message: `${username} can now sign in with the password ${config.defaultPassword}.` });
 });
 
@@ -158,5 +161,6 @@ accountRequestAdminRouter.post('/account-requests/:id/reject', requireAdmin, asy
     res.json({ success: false, message: 'That request was already handled or no longer exists.' });
     return;
   }
+  accountRequestsChanged();
   res.json({ success: true, message: 'Request rejected. The username is free again.' });
 });

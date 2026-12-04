@@ -4,7 +4,7 @@ import { io as connectSocket, type Socket } from 'socket.io-client';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { users } from '../src/db';
-import { attachRealtime, recheckSessions, stopRealtime } from '../src/realtime';
+import { accountRequestsChanged, attachRealtime, recheckSessions, stopRealtime } from '../src/realtime';
 import { sessionMiddleware } from '../src/session';
 import { app, loggedIn, makeUser, PASSWORD, useDatabase } from './helpers';
 
@@ -110,5 +110,19 @@ describe('session changes pushed over the socket (no client polling)', () => {
     const { depts } = await reply;
     expect(depts.length).toBe(20);
     expect(depts.every((d) => Number.isInteger(d) && d > 0)).toBe(true);
+  });
+
+  it('sends account request changes to admin screens only', async () => {
+    await makeUser('boss', 3, 'admin');
+    await makeUser('lab1', 5);
+    const admin = await screen(await signIn('boss'));
+    const staff = await screen(await signIn('lab1'));
+    let staffHeard = 0;
+    staff.on('account-requests-changed', () => staffHeard++);
+    const heard = new Promise<void>((resolve) => admin.on('account-requests-changed', () => resolve()));
+    accountRequestsChanged();
+    await heard;
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(staffHeard).toBe(0);
   });
 });

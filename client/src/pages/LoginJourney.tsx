@@ -7,9 +7,9 @@ import { play, setSoundEnabled, useSoundEnabled, type SoundName } from '../sfx';
 
 /*
  * The landing page below the hero, set like a TV broadcast:
- *  1. How a visit works: four numbered steps; the one in the middle of the screen is lit.
- *  2. Ticket types: pick one to see who it is for and where it is called.
- *  3. New staff: four little screens acting out the account request.
+ *  1. How a visit works: four stops on a route, pinned and slid past sideways as you scroll; a ticket rides the line.
+ *  2. Ticket types: pick one to see who it is for and which windows call it.
+ *  3. New staff: one TV beside the steps, changing channel to act out the step you are reading.
  *  4. End card: open the live monitor, or sign in. The section is pinned while the screen zooms in to fill the view.
  *
  * Sections marked `data-scene` are driven by the scroll (see components/ScrollScenes).
@@ -23,6 +23,8 @@ export const STEPS = [
 ];
 
 const PRIORITY_WINDOWS = ['Waiting Area 1', 'Waiting Area 2', 'Admission 3', 'Admission 4'];
+/** Which ticket letters each window calls. */
+const LANES: { name: string; calls: string[] }[] = [...PRIORITY_WINDOWS.map((name) => ({ name, calls: ['R', 'P', 'E'] })), { name: 'Other windows', calls: ['R'] }];
 
 const pad = (value: number): string => String(value).padStart(2, '0');
 type Vars = CSSProperties & Record<`--${string}`, string | number>;
@@ -59,31 +61,71 @@ function useInView(ref: RefObject<HTMLElement | null>, threshold = 0.25): boolea
 
 /** Kiosk prints, waiting-area chime, the call, the clinic door. */
 const STEP_SOUNDS: SoundName[] = ['print', 'level', 'call', 'door'];
+/** Where each step happens: the stations on the route line. */
+const PLACES = ['Kiosk', 'Waiting area', 'Your window', 'Next service'];
 
-function VisitSteps() {
-  const listRef = useRef<HTMLOListElement>(null);
+/** The stop in view is lit: worked out from how far the pinned route has slid, or, with reduced motion
+ *  (the stops simply stacked), from the stop crossing the middle of the screen. */
+function useRouteStop(routeRef: RefObject<HTMLElement | null>, listRef: RefObject<HTMLOListElement | null>, reduced: boolean): [number, (index: number) => void] {
   const [active, setActive] = useState(-1);
-  const heard = useRef(-1);
-
-  // The step crossing the middle band of the screen is the one that is lit.
   useEffect(() => {
-    const rows = listRef.current?.querySelectorAll<HTMLElement>('[data-step]');
-    if (!rows || !('IntersectionObserver' in window)) {
+    const route = routeRef.current;
+    if (!route) {
       return;
     }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            setActive(Number((entry.target as HTMLElement).dataset.step));
+    if (reduced) {
+      const rows = listRef.current?.querySelectorAll<HTMLElement>('[data-step]');
+      if (!rows || !('IntersectionObserver' in window)) {
+        return;
+      }
+      const observer = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (entry.isIntersecting) {
+              setActive(Number((entry.target as HTMLElement).dataset.step));
+            }
           }
-        }
-      },
-      { rootMargin: '-45% 0px -45% 0px' },
-    );
-    rows.forEach((row) => observer.observe(row));
-    return () => observer.disconnect();
-  }, []);
+        },
+        { rootMargin: '-45% 0px -45% 0px' },
+      );
+      rows.forEach((row) => observer.observe(row));
+      return () => observer.disconnect();
+    }
+    let frame = 0;
+    const update = (): void => {
+      frame = 0;
+      const rect = route.getBoundingClientRect();
+      if (rect.top > window.innerHeight * 0.5) {
+        return;
+      }
+      const nav = parseFloat(getComputedStyle(route).getPropertyValue('--nav-h')) || 0;
+      const travel = Math.max(1, rect.height - (window.innerHeight - nav));
+      const progress = Math.min(1, Math.max(0, (nav - rect.top) / travel));
+      setActive(Math.round(progress * (STEPS.length - 1)));
+    };
+    const schedule = (): void => {
+      if (!frame) {
+        frame = requestAnimationFrame(update);
+      }
+    };
+    update();
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+    };
+  }, [routeRef, listRef, reduced]);
+  return [active, setActive];
+}
+
+function VisitSteps() {
+  const reduced = useReducedMotion();
+  const routeRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLOListElement>(null);
+  const [active, setActive] = useRouteStop(routeRef, listRef, reduced);
+  const heard = useRef(-1);
 
   // Each step plays its sound once, on the way down only.
   useEffect(() => {
@@ -94,19 +136,36 @@ function VisitSteps() {
   }, [active]);
 
   return (
-    <section className="process-section" id="how" data-scene="enter">
-      <div className="site-wrap">
+    <section className="process-section" id="how">
+      <div className="site-wrap process-head" data-scene="enter">
         <h2 className="poster section-title"><Words text="Door to doctor in four steps" /></h2>
         <p className="section-lede">What a patient does from the moment they arrive.</p>
-        <ol className="process" ref={listRef}>
-          {STEPS.map((step, index) => (
-            <li key={step.title} data-step={index} data-scene="enter" className={`process-row${active === index ? ' on' : ''}`} onPointerEnter={() => setActive(index)}>
-              <h3 className="process-title">{step.title}</h3>
-              <Mark on={active === index}>{pad(index + 1)}</Mark>
-              <p className="process-desc">{step.text}</p>
-            </li>
-          ))}
-        </ol>
+      </div>
+      {/* Pinned while you scroll: the stops slide past sideways and the ticket rides the line below them. */}
+      <div className="route" ref={routeRef} data-scene="pin">
+        <div className="route-stage">
+          <ol className="route-track" ref={listRef}>
+            {STEPS.map((step, index) => (
+              <li key={step.title} data-step={index} className={`route-stop${active === index ? ' on' : ''}`} style={{ '--i': index } as Vars} onPointerEnter={() => setActive(index)}>
+                <span className="route-ghost" aria-hidden="true">{PLACES[index]}</span>
+                <Mark on={active === index}>{pad(index + 1)}</Mark>
+                <h3 className="route-title">{step.title}</h3>
+                <p className="route-desc">{step.text}</p>
+              </li>
+            ))}
+          </ol>
+          <div className="site-wrap route-map" aria-hidden="true">
+            <div className="route-line">
+              <span className="route-fill" />
+              <span className="route-token">R-001</span>
+            </div>
+            <ol className="route-stations">
+              {PLACES.map((place, index) => <li key={place} className={index <= active ? 'on' : undefined} style={{ '--i': index } as Vars}>{place}</li>)}
+            </ol>
+          </div>
+        </div>
+      </div>
+      <div className="site-wrap">
         <p className="process-after">After the doctor, the same ticket takes you to the laboratory, pharmacy or any other service.</p>
       </div>
     </section>
@@ -197,13 +256,21 @@ function TicketTypes() {
         </div>
         <div className="lanes">
           <h3>The lane rule</h3>
-          <div>
-            <p>These windows call every ticket type:</p>
-            <ul>
-              {PRIORITY_WINDOWS.map((name) => <li key={name}>{name}</li>)}
-            </ul>
-            <p>The other windows call regular tickets only, so regular patients keep moving even on busy days.</p>
-          </div>
+          <ul className="lane-row">
+            {LANES.map((lane) => {
+              const calls = TICKETS.filter((t) => lane.calls.includes(t.code));
+              return (
+                <li key={lane.name} className={`lane${lane.calls.includes(ticket.code) ? '' : ' off'}`}>
+                  <b className="lane-name">{lane.name}</b>
+                  <span className="lane-calls" aria-hidden="true">
+                    {TICKETS.map((t) => <i key={t.kind} className={`${t.kind}${lane.calls.includes(t.code) ? ' on' : ''}`}>{t.code}</i>)}
+                  </span>
+                  <span className="sr-only">Calls {calls.map((t) => t.name.toLowerCase()).join(', ')} tickets</span>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="lane-note">The first four windows call every ticket type. The other windows call regular tickets only, so regular patients keep moving even on busy days.</p>
         </div>
       </div>
     </section>
@@ -276,32 +343,61 @@ const JOIN_SCREENS = [FormScreen, CodeScreen, ApproveScreen, SignInScreen];
 
 function JoinSteps() {
   const sectionRef = useRef<HTMLElement>(null);
+  const listRef = useRef<HTMLOListElement>(null);
   const inView = useInView(sectionRef, 0.15);
   const [seen, setSeen] = useState(false);
+  const [active, setActive] = useState(0);
   useEffect(() => {
     if (inView) {
       setSeen(true);
     }
   }, [inView]);
 
+  // The step crossing the middle of the screen is the channel the TV shows.
+  useEffect(() => {
+    const rows = listRef.current?.querySelectorAll<HTMLElement>('[data-join]');
+    if (!rows || !('IntersectionObserver' in window)) {
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            setActive(Number((entry.target as HTMLElement).dataset.join));
+          }
+        }
+      },
+      { rootMargin: '-45% 0px -45% 0px' },
+    );
+    rows.forEach((row) => observer.observe(row));
+    return () => observer.disconnect();
+  }, []);
+
+  const Screen = JOIN_SCREENS[active];
   return (
     <section className={`join-section${seen ? ' play' : ''}`} id="join" ref={sectionRef} data-scene="enter">
       <div className="site-wrap">
         <h2 className="poster section-title"><Words text="New here? Get a staff account" /></h2>
         <p className="section-lede">No account yet? Ask for one yourself. An admin checks it and you are on the team.</p>
-        <ol className="join-grid">
-          {JOIN_STEPS.map((step, index) => {
-            const Screen = JOIN_SCREENS[index];
-            return (
-              <li key={step.title} className="join-step" data-scene="enter" style={{ '--i': index } as Vars}>
-                <div className="crt join-screen" aria-hidden="true"><Screen /></div>
+        <div className="join-show">
+          <div className="join-tv" aria-hidden="true">
+            <div className="crt join-screen">
+              <div className="join-picture" key={active}><Screen /></div>
+            </div>
+            <div className="join-dial">
+              {JOIN_STEPS.map((step, index) => <span key={step.title} className={index === active ? 'on' : undefined}>{index + 1}</span>)}
+            </div>
+          </div>
+          <ol className="join-steps" ref={listRef}>
+            {JOIN_STEPS.map((step, index) => (
+              <li key={step.title} data-join={index} className={`join-step${index === active ? ' on' : ''}`} onPointerEnter={() => setActive(index)}>
                 <span className="join-num" aria-hidden="true">{pad(index + 1)}</span>
                 <b className="join-title">{step.title}</b>
                 <span className="join-text">{step.text}</span>
               </li>
-            );
-          })}
-        </ol>
+            ))}
+          </ol>
+        </div>
         <div className="join-actions">
           <a className="site-btn site-btn-big" href={`${BASE}/request-account`}>Request an account</a>
           <a className="site-btn site-btn-ghost site-btn-big" href={`${BASE}/request-account`}>Check my request</a>

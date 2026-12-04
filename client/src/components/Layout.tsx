@@ -1,11 +1,13 @@
 import { BASE } from '../base';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { NavLink, useLocation } from 'react-router-dom';
 import { useSession } from '../auth';
 import { prefetchRoute } from '../prefetch';
+import { useSocketEvent } from '../socket';
 import { apiQuery } from '../queryClient';
 import { OfflineBanner } from './OfflineBanner';
+import { RequestNotice, type PendingRequest } from './RequestNotice';
 import { Icon } from './ui';
 
 /** A small red count beside a menu entry; nothing when the count is zero. */
@@ -71,8 +73,18 @@ export function Layout({ title, actions, children }: { title: string; actions?: 
   useEffect(() => setOpen(false), [location.pathname]);
   // Admins see how many staff are waiting for an account; shares the cache with the Users page.
   const canApprove = user?.usertype === 'admin' && user.view_mode !== 'for_customer';
-  const { data: requestData } = useQuery({ ...apiQuery<{ success: boolean; requests?: unknown[] }>('/account-requests'), enabled: canApprove, refetchInterval: 60_000 });
-  const pendingRequests = canApprove && requestData?.success ? (requestData.requests?.length ?? 0) : 0;
+  const { data: requestData } = useQuery({ ...apiQuery<{ success: boolean; requests?: PendingRequest[] }>('/account-requests'), enabled: canApprove, refetchInterval: 60_000 });
+  const waiting = canApprove && requestData?.success ? requestData.requests : undefined;
+  const pendingRequests = waiting?.length ?? 0;
+  // The server says when the list changes; reconnecting catches up on anything missed.
+  const queryClient = useQueryClient();
+  const reloadRequests = (): void => {
+    if (canApprove) {
+      void queryClient.invalidateQueries({ queryKey: ['api', '/account-requests'] });
+    }
+  };
+  useSocketEvent('account-requests-changed', reloadRequests);
+  useSocketEvent('connect', reloadRequests);
   const requestsLabel = `${pendingRequests} account request${pendingRequests === 1 ? '' : 's'} waiting`;
   if (!user) {
     return null;
@@ -96,6 +108,7 @@ export function Layout({ title, actions, children }: { title: string; actions?: 
           </div>
           <button className="icon-btn menu-btn" onClick={() => setOpen((v) => !v)} aria-label="Menu" aria-expanded={open}>
             <Icon name={open ? 'close' : 'menu'} />
+            {!open && <Badge count={pendingRequests} label={requestsLabel} />}
           </button>
           <nav className={`topnav${open ? ' open' : ''}`}>
             {kioskOnly ? (
@@ -143,6 +156,7 @@ export function Layout({ title, actions, children }: { title: string; actions?: 
         </div>
       </header>
       <OfflineBanner />
+      <RequestNotice requests={waiting} />
       <main className="main">
         <header className="page-head">
           <h1>{title}</h1>

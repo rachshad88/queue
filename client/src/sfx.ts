@@ -182,13 +182,6 @@ const SOUNDS = {
     note(ctx, t, 140, 0.18, { wave: 'sawtooth', volume: 0.35 });
     note(ctx, t + 0.2, 110, 0.28, { wave: 'sawtooth', volume: 0.35 });
   },
-  /** The ambulance hitting hyperspeed after sign-in. */
-  boost: (ctx: AudioContext, t: number) => {
-    note(ctx, t, 110, 1.1, { wave: 'sawtooth', slideTo: 880, volume: 0.25 });
-    noise(ctx, t, 1.15, { from: 300, to: 4000, volume: 0.4 });
-  },
-  /** Arriving at the health unit. */
-  arrive: fanfare,
 } satisfies Record<string, (ctx: AudioContext, at: number) => void>;
 
 export type SoundName = keyof typeof SOUNDS;
@@ -213,4 +206,20 @@ export function play(name: SoundName, gap = 60): void {
     // Just unlocked by this click: play as soon as the browser lets audio start.
     void ctx.resume().then(() => SOUNDS[name](ctx, ctx.currentTime + 0.01)).catch(() => undefined);
   }
+}
+
+/**
+ * The chime for a staff notification. It ignores the landing page's sound
+ * switch, and stays silent until the person has clicked or typed on the page
+ * (browsers block audio before that).
+ */
+export function alertChime(): void {
+  if (navigator.userActivation && !navigator.userActivation.hasBeenActive) {
+    return;
+  }
+  const ctx = audio();
+  if (!ctx || !master) {
+    return;
+  }
+  void ctx.resume().then(() => SOUNDS.call(ctx, ctx.currentTime + 0.01)).catch(() => undefined);
 }

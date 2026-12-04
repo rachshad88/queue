@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { accountRequests, users } from '../src/db';
+import { emitted } from '../src/realtime';
 import { client, loggedIn, makeUser, useDatabase } from './helpers';
 
 useDatabase();
@@ -52,5 +53,16 @@ describe('account requests', () => {
     expect((await guest.post('/api/account-requests', { ...form, firstname: '' })).body.success).toBe(false);
     expect((await guest.post('/api/account-requests', { ...form, username: 'LAB1' })).body.message).toMatch(/already taken/);
     expect((await guest.get('/api/account-requests/departments')).body.departments.length).toBeGreaterThan(0);
+  });
+
+  it('tells signed-in admins when a request arrives or is handled, without sending who asked', async () => {
+    const changes = () => emitted.filter((e) => e.event === 'account-requests-changed');
+    await (await client()).post('/api/account-requests', form);
+    expect(changes()).toEqual([{ event: 'account-requests-changed', payload: {} }]);
+    await makeUser('boss', 3, 'admin');
+    const admin = await loggedIn('boss');
+    const [request] = (await admin.get('/api/account-requests')).body.requests;
+    await admin.post(`/api/account-requests/${request.id}/reject`, {});
+    expect(changes()).toHaveLength(2);
   });
 });

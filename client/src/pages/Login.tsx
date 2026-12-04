@@ -5,6 +5,7 @@ import { api } from '../api';
 import { beginSession, useSession, type SessionUser } from '../auth';
 import { prefetchFor } from '../prefetch';
 import { OfflineBanner } from '../components/OfflineBanner';
+import { resetRequestNotice } from '../components/RequestNotice';
 import { Sparkle } from '../components/Broadcast';
 import { Letters, useActiveSection, useScrollScenes } from '../components/ScrollScenes';
 import { LandingJourney, SoundToggle } from './LoginJourney';
@@ -71,31 +72,6 @@ function useManilaClock(): { time: string; date: string } {
   return clock;
 }
 
-/** Shown while the console loads after a successful sign-in: a black screen counting up to 100%. */
-function Loader({ duration }: { duration: number }) {
-  const [percent, setPercent] = useState(1);
-  useEffect(() => {
-    let frame = 0;
-    const started = performance.now();
-    const tick = (now: number): void => {
-      const progress = Math.min(1, (now - started) / duration);
-      // Quick at first, slowing near the end.
-      setPercent(Math.max(1, Math.round((1 - (1 - progress) ** 3) * 100)));
-      if (progress < 1) {
-        frame = requestAnimationFrame(tick);
-      }
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [duration]);
-  return (
-    <div className="loader" role="status">
-      <span className="loader-num" aria-hidden="true">{percent}%</span>
-      <p className="loader-note">Opening your console</p>
-    </div>
-  );
-}
-
 export function Login() {
   const clock = useManilaClock();
   const usernameRef = useRef<HTMLInputElement>(null);
@@ -115,8 +91,6 @@ export function Login() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [destination, setDestination] = useState<string | null>(null);
-  /** How long the loader runs after a successful sign-in, in ms; null while signed out. */
-  const [loading, setLoading] = useState<number | null>(null);
 
   if (user && !busy) {
     return <Navigate to={destination ?? '/'} replace />;
@@ -135,24 +109,12 @@ export function Login() {
       return;
     }
     setDestination(result.destination ?? '/');
-    // Load the console and the other pages while the loader counts up.
+    // Warm the console and the other pages so they paint from cache.
     if (result.user) {
       beginSession(result.user as SessionUser, result.config);
       prefetchFor(result.user as SessionUser, { now: true });
     }
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const wait = (ms: number): Promise<void> => new Promise((resolve) => window.setTimeout(resolve, ms));
-    if (reducedMotion) {
-      setLoading(700);
-      play('arrive');
-      await wait(700);
-    } else {
-      setLoading(3000);
-      play('boost');
-      await wait(1200);
-      play('arrive');
-      await wait(1800);
-    }
+    resetRequestNotice();
     await refresh();
     setBusy(false);
     navigate(result.destination ?? '/', { replace: true });
@@ -169,7 +131,6 @@ export function Login() {
   return (
     <div className="site landing" ref={siteRef}>
       <OfflineBanner detail="Cannot reach the queue server. Sign-in will work again once it is back." />
-      {loading !== null && <Loader duration={loading} />}
       <ChannelDisplay active={channel} />
 
       <header className="site-nav">

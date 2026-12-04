@@ -49,6 +49,9 @@ export function attachRealtime(server: HttpServer, sessionMiddleware?: RequestHa
       socket.data.sid = req.sessionID;
       socket.data.lastStamp = 0;
       void socket.join([`user:${userId}`, 'signed-in']);
+      if (req.session?.usertype === 'admin') {
+        void socket.join('admins');
+      }
     }
     socket.on('activity', () => void stampActivity(socket));
     socket.data.depts = [] as number[];
@@ -133,6 +136,7 @@ export async function recheckSessions(userId?: number): Promise<void> {
         socket.emit('session-ended', { reason });
         socket.leave(`user:${socket.data.userId}`);
         socket.leave('signed-in');
+        socket.leave('admins');
         socket.data.sid = undefined;
       } else if (sess) {
         await touchSession(sid, sess);
@@ -147,6 +151,19 @@ export async function recheckSessions(userId?: number): Promise<void> {
 export function emitToUser(userId: number, event: string, payload: Record<string, unknown>): void {
   try {
     io?.to(`user:${userId}`).emit(event, payload);
+  } catch (error) {
+    console.error('realtime emit failed', error);
+  }
+}
+
+/** Tell admin screens the waiting account requests changed; they fetch the list themselves. */
+export function accountRequestsChanged(): void {
+  const event = 'account-requests-changed';
+  if (config.isTest) {
+    emitted.push({ event, payload: {} });
+  }
+  try {
+    io?.to('admins').emit(event, {});
   } catch (error) {
     console.error('realtime emit failed', error);
   }
