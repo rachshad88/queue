@@ -409,12 +409,17 @@ queueRouter.get('/queue-trail', async (req, res) => {
   const search = trimmed(req.query.q);
   const movedOnly = str(req.query.moved) === '1';
 
-  const sameDay = { $gte: manilaDateStart(from)!, $lt: new Date(manilaDateStart(to)!.getTime() + 86400000) };
+  const rangeEnd = new Date(manilaDateStart(to)!.getTime() + 86400000);
+  const sameDay = { $gte: manilaDateStart(from)!, $lt: rangeEnd };
   const dayLogs: Filter<QueueLogDoc> = { created_at: sameDay };
-  const conditions: Filter<QueueDoc>[] = [{ created_at: sameDay }];
+  // A return code brings back a ticket printed up to a week earlier: it belongs
+  // to the days it came back on as well as the day it was issued.
+  const returned = await queueLog().distinct('queue_id', { ...dayLogs, action: 'prioritized_in' });
+  const conditions: Filter<QueueDoc>[] = [returned.length ? { $or: [{ created_at: sameDay }, { _id: { $in: returned } }] } : { created_at: sameDay }];
   if (deptId) {
     const visited = await queueLog().distinct('queue_id', { ...dayLogs, $or: [{ department_id: deptId }, { old_department_id: deptId }] });
-    conditions.push({ $or: [{ department_id: deptId }, { _id: { $in: visited } }] });
+    // Issued here (no log needed), unless it only arrived here after the range.
+    conditions.push({ $or: [{ department_id: deptId, arrival_at: { $lt: rangeEnd } }, { _id: { $in: visited } }] });
   }
   if (search !== '') {
     // A ticket can be renumbered when it moves, so match any number it has had.
@@ -457,6 +462,7 @@ queueRouter.get('/queue-trail', async (req, res) => {
         last_at: history.length ? history[history.length - 1].created_at : r.created_at,
         path: (routes.get(r._id) ?? []).map((id) => deptNames[id] ?? ''),
         moves: history.filter((l) => MOVE_ARRIVAL_ACTIONS.includes(l.action)).length,
+        returned_at: history.filter((l) => l.action === 'prioritized_in').pop()?.created_at ?? null,
       };
     }),
     paging,

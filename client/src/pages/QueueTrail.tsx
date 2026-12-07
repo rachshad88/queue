@@ -20,6 +20,8 @@ type TrailRecord = {
   last_at: string;
   path: string[];
   moves: number;
+  /** When a return code last brought the ticket back. */
+  returned_at: string | null;
 };
 
 /** A YYYY-MM-DD day as "Nov 18, 2026". */
@@ -81,7 +83,10 @@ export function QueueTrail() {
                   {!loading && records.length === 0 && <tr><td colSpan={7} className="empty">No tickets for this filter.</td></tr>}
                   {records.map((r) => (
                     <tr key={r.id}>
-                      <td><button type="button" className="ticket-link" title="See every step of this ticket" onClick={() => setJourneyFor(r.id)}>{r.queue_number}</button></td>
+                      <td>
+                        <button type="button" className="ticket-link" title="See every step of this ticket" onClick={() => setJourneyFor(r.id)}>{r.queue_number}</button>
+                        {r.returned_at && <div><span className="badge badge-returning" title={`Came back with a return code on ${formatDateTime(r.returned_at)}`}>Returning</span></div>}
+                      </td>
                       <td><CategoryBadge category={r.category} /></td>
                       <td><StatusBadge status={r.status} /></td>
                       <td>

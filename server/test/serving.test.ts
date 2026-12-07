@@ -441,6 +441,23 @@ describe('transfers and returning patients', () => {
     expect((await admin.get('/api/server-history?q=R-001')).body.records.map((r: { queue_number: string }) => r.queue_number)).toEqual(['R-001']);
   });
 
+  it('lists a ticket on the queue trail on the day a return code brings it back, not on its issue day for the new department', async () => {
+    await makeUser('lab1', 5);
+    await makeUser('doc1', 1);
+    const id = await seedRow(1, 'R-050', { status: 'done', returnCode: 'RT50', secondsAgo: 2 * DAY });
+    await queueLog().insertOne({ queue_id: id, queue_number: 'R-050', department_id: 1, user_id: null, action: 'finished', old_department_id: null, old_status: 'serving', new_status: 'done', client_ip: null, created_at: new Date(Date.now() - 2 * DAY * 1000 + 60000) });
+    const lab = await loggedIn('lab1');
+    await lab.post('/api/prioritize', { code: 'RT50' });
+    const today = (await lab.get('/api/queue-trail')).body.records;
+    expect(today.map((r: { id: number }) => r.id)).toEqual([id]);
+    expect(today[0].returned_at).not.toBeNull();
+    expect((await lab.get('/api/queue-trail?q=R-050')).body.records).toHaveLength(1);
+    expect((await lab.get('/api/queue-trail?moved=1')).body.records).toHaveLength(1);
+    const issueDay = new Date(Date.now() + 8 * 3600000 - 2 * DAY * 1000).toISOString().slice(0, 10);
+    expect((await lab.get(`/api/queue-trail?from=${issueDay}&to=${issueDay}`)).body.records).toHaveLength(0);
+    expect((await (await loggedIn('doc1')).get(`/api/queue-trail?from=${issueDay}&to=${issueDay}`)).body.records.map((r: { id: number }) => r.id)).toEqual([id]);
+  });
+
   it('promotes a regular ticket to priority only from the laboratory to a clinic', async () => {
     await makeUser('lab1', 5);
     const toClinic = await seedRow(5, 'R-001', { secondsAgo: 300 });
