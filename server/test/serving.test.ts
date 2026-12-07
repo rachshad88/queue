@@ -424,6 +424,23 @@ describe('transfers and returning patients', () => {
     expect((await admin.get('/api/queue-trail?from=2099-01-01')).body.from).toBe(all.today);
   });
 
+  it('finds a whole ticket number exactly on the queue trail, and part of one anywhere', async () => {
+    const regular = await seedRow(7, 'R-001');
+    const dental = await seedRow(7, 'DR-001');
+    const abtc = await seedRow(8, 'AR-001');
+    const admin = await loggedIn('superadmin');
+    const ids = async (q: string) => (await admin.get(`/api/queue-trail?q=${q}`)).body.records.map((r: { id: number }) => r.id).sort();
+    expect(await ids('r-001')).toEqual([regular]);
+    expect(await ids('DR-001')).toEqual([dental]);
+    expect(await ids('001')).toEqual([regular, dental, abtc].sort());
+    // The same rule on the queue logs and the served-ticket list.
+    const staffer = await makeUser('dent1', 7);
+    await queue().updateMany({}, { $set: { served_by: staffer, status: 'done' } });
+    await queueLog().insertMany(['R-001', 'DR-001', 'AR-001'].map((n) => ({ queue_number: n, action: 'serving', department_id: 7, user_id: staffer, created_at: new Date() })) as never);
+    expect((await admin.get('/api/queue-logs?q=R-001')).body.records.map((r: { queue_number: string }) => r.queue_number)).toEqual(['R-001']);
+    expect((await admin.get('/api/server-history?q=R-001')).body.records.map((r: { queue_number: string }) => r.queue_number)).toEqual(['R-001']);
+  });
+
   it('promotes a regular ticket to priority only from the laboratory to a clinic', async () => {
     await makeUser('lab1', 5);
     const toClinic = await seedRow(5, 'R-001', { secondsAgo: 300 });

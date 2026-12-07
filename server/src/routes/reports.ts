@@ -5,7 +5,7 @@ import { requireSuperadmin } from '../middleware/auth';
 import { staffNames } from '../services/lookups';
 import { routeOf } from '../services/queueLog';
 import { addDays, manilaDateStart, manilaDayString } from '../time';
-import { contains, escapeRegex, num, paginate, sortDepartments, str, trimmed } from '../util';
+import { num, paginate, sortDepartments, str, ticketNumberSearch, trimmed } from '../util';
 
 export const reportsRouter = Router();
 
@@ -47,9 +47,6 @@ function datePreset(from: string, to: string): 'today' | 'week' | 'month' | null
   return from === addDays(today, -29) ? 'month' : null;
 }
 
-/** A whole ticket number, such as R-001, DR-012 or AR-003 (numbers are at least three digits), as opposed to part of one. */
-const WHOLE_TICKET_NUMBER = /^[a-z]+-\d{3,}$/i;
-
 /**
  * Audit trail lookup. Staff see their own department's entries; the
  * superadmin picks a department (or all) and sees nothing until they do.
@@ -71,7 +68,7 @@ reportsRouter.get('/audit-trail', async (req, res) => {
       filter.department_id = num(selectedDept);
     }
     if (search !== '') {
-      filter.queue_number = WHOLE_TICKET_NUMBER.test(search) ? new RegExp(`^${escapeRegex(search)}$`, 'i') : contains(search);
+      filter.queue_number = ticketNumberSearch(search);
     }
     paging = paginate(await queueLog().countDocuments(filter), num(req.query.page) || 1, PAGE_SIZE);
     const logs = await queueLog().find(filter).sort({ created_at: -1, _id: -1 }).skip(paging.offset).limit(PAGE_SIZE).toArray();
@@ -125,7 +122,7 @@ reportsRouter.get('/queue-logs', requireSuperadmin, async (req, res) => {
     filter.created_at = range.filter;
   }
   if (search !== '') {
-    filter.queue_number = contains(search);
+    filter.queue_number = ticketNumberSearch(search);
   }
 
   const paging = paginate(await queueLog().countDocuments(filter), num(req.query.page) || 1, PAGE_SIZE);
@@ -203,7 +200,7 @@ reportsRouter.get('/server-history', async (req, res) => {
     match.served_by = num(selectedSid);
   }
   if (search !== '') {
-    match.queue_number = contains(search);
+    match.queue_number = ticketNumberSearch(search);
   }
   if (Object.keys(range.filter).length) {
     match.created_at = range.filter;

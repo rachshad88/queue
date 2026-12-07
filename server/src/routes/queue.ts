@@ -13,7 +13,7 @@ import { stampActivity } from '../services/singleLogin';
 import { isSectionedDept, markSectionActivity, markSectionOccupied, operatorSection, priorityWindowNames, sectionKindForDept, sectionRoster, windowCategoryFilter, windowServesPriority } from '../services/stations';
 import { finishFirst, finishFirstMessage, isUnattended, unattendedServing } from '../services/unattended';
 import { manilaDateStart, manilaDayStart, manilaDayString } from '../time';
-import { clientIp, contains, isInactive, num, paginate, sortDepartments, str, trimmed } from '../util';
+import { clientIp, isInactive, num, paginate, sortDepartments, str, ticketNumberSearch, trimmed } from '../util';
 
 export const queueRouter = Router();
 
@@ -418,8 +418,9 @@ queueRouter.get('/queue-trail', async (req, res) => {
   }
   if (search !== '') {
     // A ticket can be renumbered when it moves, so match any number it has had.
-    const earlier = await queueLog().distinct('queue_id', { ...dayLogs, queue_number: contains(search) });
-    conditions.push({ $or: [{ queue_number: contains(search) }, { _id: { $in: earlier } }] });
+    const number = ticketNumberSearch(search);
+    const earlier = await queueLog().distinct('queue_id', { ...dayLogs, queue_number: number });
+    conditions.push({ $or: [{ queue_number: number }, { _id: { $in: earlier } }] });
   }
   if (movedOnly) {
     conditions.push({ _id: { $in: await queueLog().distinct('queue_id', { ...dayLogs, action: { $in: MOVE_ARRIVAL_ACTIONS } }) } });

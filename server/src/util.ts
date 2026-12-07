@@ -11,6 +11,12 @@ export const escapeRegex = (value: string): string => value.replace(/[.*+?^${}()
 /** Case-insensitive "contains" filter for user-typed search text. */
 export const contains = (value: string): RegExp => new RegExp(escapeRegex(value), 'i');
 
+/** A whole ticket number, such as R-001, DR-012 or AR-003 (numbers are at least three digits), as opposed to part of one. */
+const WHOLE_TICKET_NUMBER = /^[a-z]+-\d{3,}$/i;
+
+/** A queue-number search: a whole number matches only itself (R-001, not DR-001); part of one matches anywhere. */
+export const ticketNumberSearch = (value: string): RegExp => (WHOLE_TICKET_NUMBER.test(value) ? new RegExp(`^${escapeRegex(value)}$`, 'i') : contains(value));
+
 /** Client IP. X-Forwarded-For is only honored when TRUST_PROXY_HEADER is on. */
 export function clientIp(req: Request): string {
   const ip = (req.ip ?? req.socket?.remoteAddress ?? '').trim();
