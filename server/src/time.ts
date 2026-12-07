@@ -17,6 +17,11 @@ export function manilaDayString(at: Date = new Date()): string {
   return new Date(at.getTime() + MANILA_OFFSET_MS).toISOString().slice(0, 10);
 }
 
+/** Manila date and time as YYYY-MM-DD HH:MM:SS, for exports read by people. */
+export function manilaDateTimeString(at: Date): string {
+  return new Date(at.getTime() + MANILA_OFFSET_MS).toISOString().slice(0, 19).replace('T', ' ');
+}
+
 /** Start of a YYYY-MM-DD Manila date, or null when the string is not a date. */
 export function manilaDateStart(day: string): Date | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) {

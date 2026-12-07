@@ -387,20 +387,52 @@ describe('departments and reports', () => {
     expect(last.rows[4].queue_number).toBe('R-045');
   });
 
-  it('lists and exports the server history', async () => {
+  it('lists every serve with what happened next, even after a transfer or a hold', async () => {
+    const adm = await makeUser('adm1', 3);
     const lab = await makeUser('lab1', 5);
-    await seedRow(5, 'R-002', { status: 'done', servedBy: lab, secondsAgo: 50 });
-    await seedRow(5, '=1+1', { status: 'done', servedBy: lab, secondsAgo: 100 });
-    await seedRow(5, 'R-003');
-    const c = await loggedIn('lab1');
-    const page = (await c.get('/api/server-history?sort=num&dir=desc')).body;
-    expect(page.records.map((r: { queue_number: string }) => r.queue_number)).toEqual(['R-002', '=1+1']);
-    expect(page.records[0]).toMatchObject({ server_name: 'lab1 Tester', department: 'LABORATORY' });
-    expect(page.servers).toEqual([{ id: lab, name: 'lab1 Tester' }]);
-    const csv = await c.get('/api/server-history?export=csv');
+    await seedRow(3, 'R-001', { secondsAgo: 300 });
+    await seedRow(3, 'R-002', { secondsAgo: 200 });
+    const held = await seedRow(3, 'R-003', { secondsAgo: 100 });
+    const a = await loggedIn('adm1');
+    await a.post('/api/sections/admission/assign', { section_id: 1 });
+    await a.post('/api/serve-next', { department_id: 3 });
+    await a.post('/api/finish', { department_id: 3 });
+    await a.post('/api/serve-next', { department_id: 3 });
+    await a.post('/api/transfer', { department_id: 5 });
+    await a.post('/api/serve-next', { department_id: 3 });
+    await a.post('/api/queue-action', { action: 'hold', queue_id: held });
+    const l = await loggedIn('lab1');
+    const labNumber = (await l.post('/api/serve-next', { department_id: 5 })).body.queue_number;
+    await l.post('/api/finish', { department_id: 5 });
+
+    const page = (await a.get('/api/server-history')).body;
+    const summary = (r: Record<string, string>) => [r.queue_number, r.server_name, r.department, r.outcome, r.transferred_to].join('|');
+    expect(page.records.map(summary)).toEqual([
+      `${labNumber}|lab1 Tester|LABORATORY|done|`,
+      'R-003|adm1 Tester|ADMISSION|hold|',
+      'R-002|adm1 Tester|ADMISSION|transferred|LABORATORY',
+      'R-001|adm1 Tester|ADMISSION|done|',
+    ]);
+    expect(page.servers).toEqual([{ id: adm, name: 'adm1 Tester' }, { id: lab, name: 'lab1 Tester' }]);
+    expect((await a.get(`/api/server-history?sid=${lab}`)).body.records.map(summary)).toEqual([`${labNumber}|lab1 Tester|LABORATORY|done|`]);
+    const byOutcome = (await a.get('/api/server-history?sort=status')).body.records.map((r: { outcome: string }) => r.outcome);
+    expect(byOutcome).toEqual(['done', 'done', 'hold', 'transferred']);
+    const byServer = (await a.get('/api/server-history?sort=server&dir=desc')).body.records.map((r: { server_name: string }) => r.server_name);
+    expect(byServer).toEqual(['lab1 Tester', 'adm1 Tester', 'adm1 Tester', 'adm1 Tester']);
+
+    const csv = await a.get(`/api/server-history?export=csv&scope=selected&ids=${page.records[2].id}`);
     expect(csv.headers['content-type']).toContain('text/csv');
-    expect(csv.text).toContain("'=1+1");
-    expect(csv.text.trim().split('\r\n')).toHaveLength(3);
+    expect(csv.text.trim().split('\r\n')[1]).toMatch(/^1,R-002,adm1 Tester,ADMISSION,regular,transferred,LABORATORY,/);
+  });
+
+  it('exports in Philippine time and neutralises formulas', async () => {
+    const lab = await makeUser('lab1', 5);
+    await queueLog().insertOne({ queue_id: 999, queue_number: '=1+1', department_id: 5, user_id: lab, action: 'serving', old_department_id: null, old_status: 'waiting', new_status: 'serving', client_ip: null, created_at: new Date('2026-03-09T23:30:00Z') });
+    const c = await loggedIn('lab1');
+    const lines = (await c.get('/api/server-history?export=csv&from=2026-03-10&to=2026-03-10')).text.trim().split('\r\n');
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toContain("'=1+1");
+    expect(lines[1].endsWith(',2026-03-10 07:30:00')).toBe(true);
   });
 });
 

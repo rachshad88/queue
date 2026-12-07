@@ -240,6 +240,8 @@ async function ensureIndexes(): Promise<void> {
   );
 
   await queueLog().createIndex({ queue_id: 1, action: 1 });
+  // What happened after each serve on the Queue list: a ticket's next entry.
+  await queueLog().createIndex({ queue_id: 1, created_at: 1, _id: 1 });
   // Logs list newest first with _id as the tie-break: each index ends in that
   // order, so a page is read straight off the index instead of sorted in
   // memory, which MongoDB refuses past 100 MB on deep pages of a long range.

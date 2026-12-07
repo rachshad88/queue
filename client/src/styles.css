@@ -404,6 +404,7 @@ tr.is-unattended td, tr.is-unattended:hover td { background: var(--tint-signal);
 .status-unattended { background: var(--signal); }
 .state-failed, .state-critical, .status-inactive { background: var(--tint-signal); }
 .status-removed { background: #f0f0f3; color: var(--muted); border-style: dashed; }
+.outcome-moved { background: var(--tint-blue); }
 .badge-returning { background: var(--tint-blue); color: var(--cobalt-night); border-color: var(--cobalt-night); }
 /* Badges sitting on the sky (page actions) get a little lift so they read as stickers. */
 .page-actions .badge { box-shadow: var(--lift-sm); padding: 0.3rem 0.8rem; font-size: 0.82rem; }

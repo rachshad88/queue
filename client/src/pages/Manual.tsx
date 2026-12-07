@@ -353,7 +353,7 @@ const SECTIONS: Section[] = [
     lede: 'Find past tickets, see who did what, and manage your own login.',
     body: (
       <div className="man-cards man-cards-4">
-        <Card icon={<Icon name="history" size={28} />} title="Queue list">Past tickets. Dates, search, sort, export.</Card>
+        <Card icon={<Icon name="history" size={28} />} title="Queue list">Every serve: who served which ticket, and what happened next. Dates, search, sort, export.</Card>
         <Card icon={<Icon name="search" size={28} />} title="Audit trail">Who did what in your department, and when. Grouped by day, 20 per page.</Card>
         <Card icon={<Icon name="account" size={28} />} title="My account">Your name and password. Click your name, top right.</Card>
         <Card icon={<Icon name="logout" size={28} />} title="Logout" tone="warn">Every end of shift. Your patient stays with the window.</Card>
