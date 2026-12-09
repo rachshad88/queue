@@ -205,7 +205,7 @@ export function Console() {
                   </select>
                 </label>
               )}
-              <button className="btn" onClick={() => void doTakeover()}>Switch</button>
+              <button className="btn" disabled={!online} onClick={() => void doTakeover()}>Switch</button>
             </div>
           </div>
         )}
@@ -221,7 +221,7 @@ export function Console() {
             <div className="tile-label">Now serving</div>
             <div className="tile-number" key={`s-${serving ?? 'none'}`}>{serving ?? '-'}</div>
             {serving && q?.serving_is_returning && <span className="badge badge-returning">Returning</span>}
-            <p className="muted">{serving ? (q?.serving_department_name && q.serving_department_id !== deptId ? `From ${q.serving_department_name}` : 'In consultation') : 'Nobody is being served'}</p>
+            <p className="muted">{serving ? (q?.serving_department_name && q.serving_department_id !== deptId ? `From ${q.serving_department_name}` : q?.serving_from_name ? `From ${q.serving_from_name}` : 'In consultation') : 'Nobody is being served'}</p>
           </div>
           <div className="tile">
             <div className="tile-label">Next up</div>
@@ -385,7 +385,7 @@ export function Console() {
                 <h3>{clinic.name}</h3>
                 <div className="row" style={{ marginTop: '0.4rem' }}>
                   {clinic.rows.map((r: Record<string, any>) => (
-                    <button key={r.id} className="btn btn-sm" disabled={!pool.mine_free || busy || !!serving} onClick={() => setPoolPick({ department_id: clinic.id, queue_id: r.id, queue_number: r.queue_number })}>
+                    <button key={r.id} className="btn btn-sm" disabled={!pool.mine_free || locked || !!serving} onClick={() => setPoolPick({ department_id: clinic.id, queue_id: r.id, queue_number: r.queue_number })}>
                       {r.queue_number} <CategoryBadge category={r.category} />
                     </button>
                   ))}
@@ -407,7 +407,7 @@ export function Console() {
               <button
                 key={t.id}
                 className="transfer-tile"
-                disabled={t.disabled || busy || !serving}
+                disabled={t.disabled || locked || !serving}
                 onClick={async () => {
                   if (await act('/transfer', { department_id: t.id }, (r) => (r.renumbered_to ? r.message : `${r.queue_code} transferred to ${t.name}.`))) {
                     setTransferTargets(null);

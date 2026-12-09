@@ -47,6 +47,8 @@ export async function returningIds(queueIds: number[]): Promise<Set<number>> {
 const OUTBOUND_ACTIONS = new Set(['transferred_out', 'prioritized_out', 'pool_taken']);
 /** Rows that record a ticket arriving; their old_department_id is where it came from. */
 const INBOUND_ACTIONS = new Set(['transferred_in', 'prioritized_in']);
+/** Every row that records a ticket moving between departments. */
+export const MOVE_ACTIONS: readonly string[] = [...OUTBOUND_ACTIONS, ...INBOUND_ACTIONS];
 
 /** Which department a move went from and to, or null for a row that is not a move. */
 export function routeOf(log: { action: string; department_id: number; old_department_id: number | null }): { from: number; to: number } | null {

@@ -8,7 +8,7 @@ import { dentalDepartment, DENTAL_NUMBER, isDentalIssuedNumber, isPlainQueueNumb
 import { operatorServeLock } from '../services/locks';
 import { attachIssuerNames, departmentNames, staffNames, waitingCountsByDepartment } from '../services/lookups';
 import { claimAndServe, isPooledDept, pooledWaitingRows, SERVE_ORDER, todaysQueue } from '../services/pool';
-import { isDepartureHalf, logQueueAction, MOVE_ARRIVAL_ACTIONS, returningIds, routeOf, ticketRoute } from '../services/queueLog';
+import { isDepartureHalf, logQueueAction, MOVE_ACTIONS, MOVE_ARRIVAL_ACTIONS, returningIds, routeOf, ticketRoute } from '../services/queueLog';
 import { stampActivity } from '../services/singleLogin';
 import { isSectionedDept, markSectionActivity, markSectionOccupied, operatorSection, priorityWindowNames, sectionKindForDept, sectionRoster, windowCategoryFilter, windowServesPriority } from '../services/stations';
 import { finishFirst, finishFirstMessage, isUnattended, unattendedServing } from '../services/unattended';
@@ -129,21 +129,31 @@ const toRow = (q: QueueDoc, deptName: string, servedBy: number | null = q.served
 });
 
 /**
- * Where a transferred-in row came FROM and, for a ticket that left this
- * console and came back, where it went TO. The most recent trip wins.
+ * Where a row that moved in came FROM (a transfer, a pull from another clinic
+ * or a return code) and, for a ticket that left this console and came back,
+ * where it went TO. The most recent trip wins.
  */
 async function transferProvenance(queueIds: number[], departmentId: number): Promise<{ from: Record<number, string>; to: Record<number, string> }> {
   if (queueIds.length === 0) {
     return { from: {}, to: {} };
   }
   const logs = await queueLog()
-    .find({ department_id: departmentId, queue_id: { $in: queueIds }, action: { $in: ['transferred_in', 'transferred_out'] } })
+    .find({
+      queue_id: { $in: queueIds },
+      action: { $in: [...MOVE_ACTIONS] },
+      $or: [{ department_id: departmentId }, { old_department_id: departmentId }],
+    })
     .sort({ created_at: 1, _id: 1 })
     .toArray();
   const fromIds: Record<number, number> = {};
   const toIds: Record<number, number> = {};
   for (const log of logs) {
-    (log.action === 'transferred_in' ? fromIds : toIds)[log.queue_id] = log.old_department_id ?? 0;
+    const route = routeOf(log);
+    if (route?.to === departmentId) {
+      fromIds[log.queue_id] = route.from;
+    } else if (route?.from === departmentId) {
+      toIds[log.queue_id] = route.to;
+    }
   }
   const names = await departmentNames([...Object.values(fromIds), ...Object.values(toIds)]);
   const named = (ids: Record<number, number>) => Object.fromEntries(Object.entries(ids).filter(([, d]) => names[d]).map(([q, d]) => [q, names[d]]));
@@ -244,8 +254,9 @@ queueRouter.get('/queue', async (req, res) => {
   const extraNames = await departmentNames(unattended.map((u) => u.department_id));
   rows = [...unattended.filter((u) => !listed.has(u._id)).map((u) => toRow(u, extraNames[u.department_id] ?? deptName)), ...rows];
 
+  const current = await resolveCurrentPatient(departmentId, operatorId);
   const ids = rows.map((r) => r.id);
-  const [withIssuers, returning, provenance] = await Promise.all([attachIssuerNames(rows), returningIds(ids), transferProvenance(ids, departmentId)]);
+  const [withIssuers, returning, provenance] = await Promise.all([attachIssuerNames(rows), returningIds(ids), transferProvenance(current ? [...ids, current.id] : ids, departmentId)]);
   const queues = withIssuers.map((r) => ({
     ...r,
     is_returning: returning.has(r.id),
@@ -268,7 +279,6 @@ queueRouter.get('/queue', async (req, res) => {
   // here, or acted on here before moving on. Transfers out do not lower it.
   const patientsToday = new Set([...loggedHereToday, ...arrivedHereToday]).size;
 
-  const current = await resolveCurrentPatient(departmentId, operatorId);
   const dental = await dentalDepartment();
 
   res.set('Cache-Control', 'no-store');
@@ -283,6 +293,7 @@ queueRouter.get('/queue', async (req, res) => {
     serving_row_id: current?.id ?? null,
     serving_department_id: current?.department_id ?? null,
     serving_department_name: current?.department_name || null,
+    serving_from_name: current ? (provenance.from[current.id] ?? null) : null,
     serving_is_returning: current ? (await returningIds([current.id])).has(current.id) : false,
     dental_department_id: dental?._id ?? null,
     next_up: await resolveNextUp(departmentId, lane),

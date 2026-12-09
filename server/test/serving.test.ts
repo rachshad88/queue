@@ -501,12 +501,13 @@ describe('transfers and returning patients', () => {
     expect(await row(id)).toMatchObject({ department_id: 5, status: 'waiting', category: 'priority' });
     const listed = (await lab.get('/api/queue?department_id=5')).body.queues[0];
     expect(listed.is_returning).toBe(true);
+    expect(listed.transferred_from_name).toBe('CLINIC 1');
     expect((await lab.get('/api/queue?department_id=5')).body.next_up.is_returning).toBe(true);
     const wall = (await lab.get('/api/live-serving?ids=5')).body;
     expect(wall[0].waiting[0]).toMatchObject({ queue_number: 'R-004', is_returning: true });
     expect((await lab.post('/api/prioritize', { code: 'AB12' })).body.message).toBe('That ticket is already waiting in this department');
     await lab.post('/api/serve-next', { department_id: 5 });
-    expect((await lab.get('/api/queue?department_id=5')).body.serving_is_returning).toBe(true);
+    expect((await lab.get('/api/queue?department_id=5')).body).toMatchObject({ serving_is_returning: true, serving_from_name: 'CLINIC 1' });
   });
 
   it('logs where a returning patient left from under the number they had there', async () => {
@@ -616,6 +617,9 @@ describe('mutual help pool', () => {
     await queue().updateOne({ _id: mine }, { $set: { status: 'done' } });
     expect((await c.post('/api/serve-pool', { department_id: 4, queue_id: theirs, password: PASSWORD })).body.success).toBe(true);
     expect((await c.post('/api/serve-pool', { department_id: 4, queue_id: theirs, password: PASSWORD })).body.success).toBe(false);
+    const console1 = (await c.get('/api/queue?department_id=1')).body;
+    expect(console1.serving_from_name).toBe('CLINIC 3');
+    expect(console1.queues.find((q: { id: number }) => q.id === theirs).transferred_from_name).toBe('CLINIC 3');
   });
 
   it('refuses to pull from another clinic while serving, and hides earlier days and CLINIC 4', async () => {
