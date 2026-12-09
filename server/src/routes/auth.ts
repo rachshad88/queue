@@ -87,12 +87,19 @@ authRouter.post('/login', throttle('login', config.throttle.login, (req) => `${c
   const dept = user.department_id != null ? await departments().findOne({ _id: user.department_id }) : null;
   // Over-long passwords are refused before bcrypt, which would compare only their first 72 bytes.
   const tooLong = Buffer.byteLength(password, 'utf8') > LIMITS.passwordMaxBytes;
-  if (isInactive(user.status) || isInactive(dept?.status) || tooLong || !(await bcrypt.compare(password, user.password))) {
+  if (isInactive(user.status) || tooLong || !(await bcrypt.compare(password, user.password))) {
     return fail(true);
   }
 
   cache.forget(attemptsKey);
   cache.forget(lockKey);
+
+  // Only told after the right password, so it reveals nothing to a guesser. Admins
+  // work across departments and are never locked out by their own one closing.
+  if (isInactive(dept?.status) && !isExempt(user.usertype)) {
+    res.status(403).json({ success: false, message: `${dept?.name ?? 'Your department'} is inactive, so its staff cannot sign in. Ask an admin to reactivate it or move you to another department.` });
+    return;
+  }
 
   const isSuperadmin = user.usertype.trim().toLowerCase() === 'superadmin';
   // Fresh session id on every login so a pre-login id can never be fixated

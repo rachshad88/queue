@@ -7,6 +7,7 @@ import { requireAdmin, throttle, userKey } from '../middleware/auth';
 import { queueUpdated, recheckSessions } from '../realtime';
 import { bumpQueueGeneration, invalidate, LIVE_CONFIG_KEY } from '../sharedCache';
 import { ADMIN_ROLES, isExempt, revokeOtherSessions, revokeSessions } from '../services/singleLogin';
+import { todaysQueue } from '../services/pool';
 import { releaseSectionsForUser } from '../services/stations';
 import { minutesAgo } from '../time';
 import { clientIp, contains, escapeRegex, isInactive, num, paginate, sortDepartments, str, trimmed } from '../util';
@@ -507,7 +508,7 @@ adminRouter.get('/department-management', requireAdmin, async (req, res) => {
   const paging = paginate(all.length, num(req.query.page) || 1, PAGE_SIZE);
   res.json({
     success: true,
-    departments: all.slice(paging.offset, paging.offset + PAGE_SIZE).map((d) => ({ id: d._id, name: d.name, prefix: d.prefix, server: d.server ?? '', status: d.status ?? 'active' })),
+    departments: all.slice(paging.offset, paging.offset + PAGE_SIZE).map((d) => ({ id: d._id, name: d.name, prefix: d.prefix ?? '', server: d.server ?? '', status: d.status ?? 'active' })),
     paging,
   });
 });
@@ -517,7 +518,7 @@ type DepartmentInput = Pick<DepartmentDoc, 'name' | 'prefix' | 'server' | 'statu
 /** Validated department fields, or the reason they were rejected. The name must be unique, ignoring case. */
 async function departmentInput(body: Record<string, unknown> | undefined, exceptId?: number): Promise<{ ok: true; value: DepartmentInput } | { ok: false; error: string; message: string }> {
   const name = textField(body?.name, 'Name', LIMITS.departmentName, true);
-  const prefix = textField(body?.prefix, 'Prefix', LIMITS.departmentPrefix, true);
+  const prefix = textField(body?.prefix, 'Prefix', LIMITS.departmentPrefix);
   const server = textField(body?.server, 'Server / physician name', LIMITS.serverName);
   if (!name.ok || !prefix.ok || !server.ok) {
     const firstProblem = [name, prefix, server].find((r) => !r.ok) as { message: string };
@@ -563,8 +564,30 @@ adminRouter.put('/department-management/:id', requireAdmin, async (req, res) => 
     res.json({ success: false, error: input.error, message: input.message });
     return;
   }
-  const result = await departments().updateOne({ _id: id }, { $set: input.value });
+  const before = await departments().findOne({ _id: id });
+  if (!before) {
+    res.json({ success: false, error: 'db', message: 'Department not found.' });
+    return;
+  }
+  await departments().updateOne({ _id: id }, { $set: input.value });
   invalidate(LIVE_CONFIG_KEY);
   bumpQueueGeneration();
-  res.json(result.matchedCount === 1 ? { success: true, message: 'Department updated.' } : { success: false, error: 'db', message: 'Department not found.' });
+  if (isInactive(before.status) || input.value.status !== 'inactive') {
+    res.json({ success: true, message: 'Department updated.' });
+    return;
+  }
+  // Closing a department takes effect now: its staff (not admins) are signed out
+  // and cannot sign back in, and the admin hears who is still in its queue.
+  const staff = await users().find({ department_id: id, status: 'active' }, { projection: { usertype: 1 } }).toArray();
+  const signedOut = staff.filter((u) => !isExempt(u.usertype));
+  for (const u of signedOut) {
+    await signOutEverywhere(u._id, clientIp(req));
+  }
+  queueUpdated(id);
+  const waiting = await queue().countDocuments({ department_id: id, status: { $in: ['waiting', 'hold', 'serving'] }, ...todaysQueue() });
+  const parts = [`Department deactivated. ${signedOut.length} staff signed out.`];
+  if (waiting > 0) {
+    parts.push(`${waiting} patient${waiting === 1 ? ' is' : 's are'} still in its queue today; transfer them from another console or reactivate it.`);
+  }
+  res.json({ success: true, signed_out: signedOut.length, still_queued: waiting, message: parts.join(' ') });
 });

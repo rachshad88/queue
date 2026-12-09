@@ -1,7 +1,7 @@
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { cache } from '../src/cache';
-import { dailyCounters, queue, users } from '../src/db';
+import { dailyCounters, departments, queue, users } from '../src/db';
 import { heldByActiveRow, nextDailySequence, tierForNumber } from '../src/services/numbers';
 import { manilaDayStart, manilaDayString } from '../src/time';
 import { app, client, loggedIn, makeUser, seedRow, useDatabase } from './helpers';
@@ -174,6 +174,18 @@ describe('login and single-device sessions', () => {
       expect(res.status).toBe(401);
       expect(res.body.message).toBe('Invalid username or password.');
     }
+  });
+
+  it('tells staff of an inactive department why, but only after the right password; admins still sign in', async () => {
+    await makeUser('doc2', 2);
+    await makeUser('boss', 2, 'admin');
+    await departments().updateOne({ _id: 2 }, { $set: { status: 'inactive' } });
+    const c = await client();
+    expect((await c.login('doc2', 'wrong')).body.message).toBe('Invalid username or password.');
+    const right = await c.login('doc2');
+    expect(right.status).toBe(403);
+    expect(right.body.message).toBe('CLINIC 2 is inactive, so its staff cannot sign in. Ask an admin to reactivate it or move you to another department.');
+    expect((await (await client()).login('boss')).body.success).toBe(true);
   });
 
   it('locks the device on the fifth failure, even for the right password', async () => {

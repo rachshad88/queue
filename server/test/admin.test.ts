@@ -311,6 +311,28 @@ describe('departments and reports', () => {
     expect(roster[0].name).toBe('WAITING AREA');
   });
 
+  it('takes the prefix as optional', async () => {
+    const admin = await loggedIn('superadmin');
+    expect((await admin.post('/api/department-management', { name: 'X-RAY', prefix: '' })).body.success).toBe(true);
+    expect((await admin.put('/api/department-management/16', { name: 'X-RAY' })).body.success).toBe(true);
+    expect(await departments().findOne({ _id: 16 })).toMatchObject({ prefix: '' });
+  });
+
+  it('signs out a deactivated department’s staff, keeps its admins, and reports who is still queued', async () => {
+    await makeUser('doc2', 2);
+    await makeUser('boss', 2, 'admin');
+    await seedRow(2, 'R-020');
+    const staff = await loggedIn('doc2');
+    const boss = await loggedIn('boss');
+    const res = (await boss.put('/api/department-management/2', { name: 'CLINIC 2', prefix: 'C2', status: 'inactive' })).body;
+    expect(res).toMatchObject({ success: true, signed_out: 1, still_queued: 1 });
+    expect(res.message).toBe('Department deactivated. 1 staff signed out. 1 patient is still in its queue today; transfer them from another console or reactivate it.');
+    expect((await staff.get('/api/queue?department_id=2')).status).toBe(401);
+    expect((await boss.get('/api/department-management')).status).toBe(200);
+    // Saving it again while inactive is a plain update.
+    expect((await boss.put('/api/department-management/2', { name: 'CLINIC 2', prefix: 'C2', status: 'inactive' })).body.message).toBe('Department updated.');
+  });
+
   it('keeps department names unique (ignoring case and spaces) and within length limits', async () => {
     const admin = await loggedIn('superadmin');
     expect((await admin.post('/api/department-management', { name: 'laboratory', prefix: 'L2' })).body.error).toBe('duplicate');

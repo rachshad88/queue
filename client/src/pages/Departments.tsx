@@ -20,6 +20,10 @@ export function Departments() {
     if (!editing) {
       return;
     }
+    const wasActive = editing.id !== null && (data?.departments ?? []).find((d: Record<string, any>) => d.id === editing.id)?.status !== 'inactive';
+    if (wasActive && editing.form.status === 'inactive' && !window.confirm(`Deactivate ${editing.form.name}? Its staff are signed out now and cannot sign in until it is active again.`)) {
+      return;
+    }
     const result = editing.id === null ? await api('/department-management', { body: editing.form }) : await api(`/department-management/${editing.id}`, { method: 'PUT', body: editing.form });
     toast(result.message ?? 'Saved.', result.success ? 'success' : 'error');
     if (result.success) {
@@ -51,7 +55,7 @@ export function Departments() {
                 <tr key={d.id}>
                   <td>{d.id}</td>
                   <td><strong>{d.name}</strong></td>
-                  <td>{d.prefix}</td>
+                  <td>{d.prefix || <span className="muted">—</span>}</td>
                   <td>{d.server}</td>
                   <td><span className={`badge ${d.status === 'inactive' ? 'status-inactive' : 'state-ok'}`}>{d.status}</span></td>
                   <td className="right"><button className="btn btn-sm" onClick={() => setEditing({ id: d.id, form: { name: d.name, prefix: d.prefix, server: d.server ?? '', status: d.status } })}>Edit</button></td>
@@ -72,7 +76,7 @@ export function Departments() {
             }}
           >
             <label className="field"><span>Name</span><input value={editing.form.name} onChange={(e) => set('name', e.target.value)} maxLength={60} required /></label>
-            <label className="field"><span>Prefix</span><input value={editing.form.prefix} onChange={(e) => set('prefix', e.target.value)} maxLength={6} required /></label>
+            <label className="field"><span>Prefix (optional)</span><input value={editing.form.prefix} onChange={(e) => set('prefix', e.target.value)} maxLength={6} /></label>
             <label className="field"><span>Server / physician name</span><input value={editing.form.server} onChange={(e) => set('server', e.target.value)} maxLength={100} /></label>
             <label className="field">
               <span>Status</span>
