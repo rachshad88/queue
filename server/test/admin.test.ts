@@ -32,6 +32,30 @@ describe('user management', () => {
     expect(res.body.users.find((u: { username: string }) => u.username === 'doc1').online).toBe(true);
   });
 
+  it('finds a user by full name or middle name, every word matching', async () => {
+    await makeUser('juan', 1, 'staff', { firstname: 'Juan', middlename: 'Santos', lastname: 'Dela Cruz' });
+    await makeUser('maria', 1, 'staff', { firstname: 'Maria', lastname: 'Dela Cruz' });
+    const admin = await loggedIn('superadmin');
+    const found = async (q: string) => (await admin.get(`/api/users?q=${encodeURIComponent(q)}`)).body.users.map((u: { username: string }) => u.username).sort();
+    expect(await found('Juan Dela Cruz')).toEqual(['juan']);
+    expect(await found('  santos ')).toEqual(['juan']);
+    expect(await found('dela cruz')).toEqual(['juan', 'maria']);
+    expect(await found('Juan Reyes')).toEqual([]);
+  });
+
+  it('shows a signed-in admin as online, and offline once they sign out', async () => {
+    await makeUser('boss', 3, 'admin');
+    await makeUser('boss2', 3, 'admin');
+    const boss = await loggedIn('boss');
+    const boss2 = await loggedIn('boss2');
+    const onlineNames = async () => (await boss.get('/api/users?online=online')).body.users.map((u: { username: string }) => u.username).sort();
+    expect(await onlineNames()).toEqual(['boss', 'boss2']);
+    expect((await boss.get('/api/users')).body.users.find((u: { username: string }) => u.username === 'boss').online).toBe(true);
+    await boss2.post('/api/logout');
+    expect(await onlineNames()).toEqual(['boss']);
+    expect((await boss.get('/api/users?online=offline')).body.users.map((u: { username: string }) => u.username)).toEqual(['boss2']);
+  });
+
   it('shows staff only their own row and blocks admin actions', async () => {
     const id = await makeUser('doc1', 1);
     const c = await loggedIn('doc1');

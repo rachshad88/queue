@@ -6,7 +6,7 @@ import { departments, isDuplicateKey, nextId, queue, queueLog, sections, users, 
 import { requireAdmin, throttle, userKey } from '../middleware/auth';
 import { queueUpdated, recheckSessions } from '../realtime';
 import { bumpQueueGeneration, invalidate, LIVE_CONFIG_KEY } from '../sharedCache';
-import { revokeOtherSessions, revokeSessions } from '../services/singleLogin';
+import { ADMIN_ROLES, isExempt, revokeOtherSessions, revokeSessions } from '../services/singleLogin';
 import { releaseSectionsForUser } from '../services/stations';
 import { minutesAgo } from '../time';
 import { clientIp, contains, escapeRegex, isInactive, num, paginate, sortDepartments, str, trimmed } from '../util';
@@ -45,7 +45,16 @@ const publicUser = (u: UserDoc, deptNames: Map<number, string>, onlineSince: Dat
   last_active: u.last_active,
   last_login_at: u.last_login_at,
   last_ip: u.last_ip,
-  online: !!u.login_token && !!u.last_active && u.last_active >= onlineSince,
+  online: (!!u.login_token || isExempt(u.usertype)) && !!u.last_active && u.last_active >= onlineSince,
+});
+
+/**
+ * Signed in and active lately. Staff hold a device token; admins may use
+ * several devices and have none, so their recent activity alone counts.
+ */
+const onlineFilter = (onlineSince: Date): Filter<UserDoc> => ({
+  $or: [{ login_token: { $nin: [null, ''] } }, { usertype: { $in: [...ADMIN_ROLES] } }],
+  last_active: { $gte: onlineSince },
 });
 
 export async function usernameTaken(username: string, exceptId?: number): Promise<boolean> {
@@ -97,17 +106,18 @@ adminRouter.get('/users', async (req, res) => {
   if (!isAdmin) {
     and.push({ _id: userId });
   }
-  if (search !== '') {
-    const rx = contains(search);
-    and.push({ $or: [{ username: rx }, { firstname: rx }, { lastname: rx }] });
+  // Every word must match somewhere, so a full name ("Juan Dela Cruz") or a middle name finds the user.
+  for (const word of search.split(/\s+/).filter(Boolean)) {
+    const rx = contains(word);
+    and.push({ $or: [{ username: rx }, { firstname: rx }, { middlename: rx }, { lastname: rx }] });
   }
   if (selectedDept !== '' && selectedDept !== 'all') {
     and.push({ department_id: num(selectedDept) });
   }
   if (selectedOnline === 'online') {
-    and.push({ login_token: { $nin: [null, ''] }, last_active: { $gte: onlineSince } });
+    and.push(onlineFilter(onlineSince));
   } else if (selectedOnline === 'offline') {
-    and.push({ $or: [{ login_token: { $in: [null, ''] } }, { last_active: null }, { last_active: { $lt: onlineSince } }] });
+    and.push({ $nor: [onlineFilter(onlineSince)] });
   }
   const filter: Filter<UserDoc> = and.length ? { $and: and } : {};
 

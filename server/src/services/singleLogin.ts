@@ -4,10 +4,8 @@ import { config } from '../config';
 import { users } from '../db';
 
 /** Admins and superadmins keep multi-device access. */
-export const isExempt = (usertype: string | null | undefined): boolean => {
-  const normalized = (usertype ?? '').trim().toLowerCase();
-  return normalized === 'admin' || normalized === 'superadmin';
-};
+export const ADMIN_ROLES = ['admin', 'superadmin'] as const;
+export const isExempt = (usertype: string | null | undefined): boolean => (ADMIN_ROLES as readonly string[]).includes((usertype ?? '').trim().toLowerCase());
 
 export async function registerLoginToken(userId: number, token: string): Promise<void> {
   const at = new Date();
@@ -21,6 +19,10 @@ export async function registerLoginToken(userId: number, token: string): Promise
  */
 export async function assertSingleLogin(session: Partial<SessionData>, userId: number, usertype: string | null | undefined, ip: string, stamp = true): Promise<boolean> {
   if (isExempt(usertype)) {
+    // No device lock, but the heartbeat still shows them online in user management.
+    if (stamp) {
+      await stampActivity(userId, ip);
+    }
     return true;
   }
   const token = session.login_token;
@@ -42,6 +44,11 @@ export async function updateUserActivity(userId: number, atLogin = false): Promi
 /** Stamp the serving device. */
 export async function stampActivity(userId: number, ip: string): Promise<void> {
   await users().updateOne({ _id: userId }, { $set: ip ? { last_active: new Date(), last_ip: ip } : { last_active: new Date() } });
+}
+
+/** An admin signed out: they show offline until their next request from any device. */
+export async function clearActivity(userId: number): Promise<void> {
+  await users().updateOne({ _id: userId }, { $set: { last_active: null } });
 }
 
 export async function clearLoginToken(userId: number, token: string): Promise<void> {

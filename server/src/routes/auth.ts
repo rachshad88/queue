@@ -6,7 +6,7 @@ import { config } from '../config';
 import { departments, users } from '../db';
 import { csrfToken, isRevoked, throttle } from '../middleware/auth';
 import { queueUpdated, recheckSessions } from '../realtime';
-import { assertSingleLogin, clearLoginToken, idleMinutesFor, isExempt, registerLoginToken, updateUserActivity } from '../services/singleLogin';
+import { assertSingleLogin, clearActivity, clearLoginToken, idleMinutesFor, isExempt, registerLoginToken, updateUserActivity } from '../services/singleLogin';
 import { releaseSectionsForUser, releaseStaleSections } from '../services/stations';
 import { clientIp, isInactive, str, trimmed } from '../util';
 import { LIMITS } from '../validation';
@@ -141,6 +141,8 @@ authRouter.post('/logout', async (req, res) => {
     const exempt = !!req.session.is_superadmin || isExempt(req.session.usertype);
     if (!exempt && req.session.login_token) {
       await clearLoginToken(userId, req.session.login_token);
+    } else if (exempt) {
+      await clearActivity(userId);
     }
     // Live refresh so walls free the windows immediately.
     queueUpdated(config.admissionDeptId);

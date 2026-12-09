@@ -33,13 +33,18 @@ const BLANK = { username: '', usertype: 'staff', firstname: '', middlename: '', 
 
 export function Users() {
   const toast = useToast();
-  const [filters, setFilters] = useState(DEFAULT_FILTERS);
+  const [filters, setFiltersState] = useState(DEFAULT_FILTERS);
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState<{ id: number | null; form: typeof BLANK } | null>(null);
   const [selected, setSelected] = useState<number[]>([]);
   const [activityFor, setActivityFor] = useState<User | null>(null);
   const { data, reload, loading } = useApi(`/users${query(filters)}`);
   const { refresh } = useSession();
+  /** A new page, search or filter starts with nothing ticked, so a bulk action only touches users on screen. */
+  const setFilters = (update: (f: typeof DEFAULT_FILTERS) => typeof DEFAULT_FILTERS): void => {
+    setFiltersState(update);
+    setSelected([]);
+  };
 
   const isAdmin = !!data?.is_admin;
   const users: User[] = data?.users ?? [];
@@ -62,6 +67,7 @@ export function Users() {
       return;
     }
     report(await api(`/users/${user.user_id}/${action}`, { method: 'POST' }));
+    setSelected((s) => s.filter((id) => id !== user.user_id));
   };
   const bulk = async (action: string): Promise<void> => {
     if (!window.confirm(`Apply "${action}" to ${selected.length} selected user(s)?`)) {
